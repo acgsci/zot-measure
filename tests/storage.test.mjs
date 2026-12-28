@@ -210,24 +210,24 @@ test("parsePlotFromZoteroAnnotation prioritizes storeEntry and preserves sidebar
   assert.deepEqual(Array.from(embedded.measurements[0].points[0]), [1, 1]);
 });
 
-test("parsePlotFromZoteroAnnotation rejects legacy pdf-plot-ruler data and comments", () => {
-  const legacyEmbedded = {
+test("parsePlotFromZoteroAnnotation rejects unrecognized embedded data and prose comments", () => {
+  const unknownEmbedded = {
     key: "ANN2",
     annotationType: "image",
     annotationPosition: JSON.stringify({ pageIndex: 0, rects: [[0, 0, 100, 100]] }),
     annotationComment:
-      'Plot 1 [Page 1]\n[plot-ruler-data:{"v":3,"label":"Legacy","cal":{},"series":[{"id":1,"name":"S1","color":"#000"}],"activeSeriesId":1,"m":[{"id":1,"t":"point","pts":[[1,1]]}]}]'
+      'Plot 1 [Page 1]\n[other-plugin-data:{"v":3,"label":"Other","cal":{},"series":[{"id":1,"name":"S1","color":"#000"}],"activeSeriesId":1,"m":[{"id":1,"t":"point","pts":[[1,1]]}]}]'
   };
-  assert.equal(P.parsePlotFromZoteroAnnotation(legacyEmbedded, CFG, null), null);
+  assert.equal(P.parsePlotFromZoteroAnnotation(unknownEmbedded, CFG, null), null);
 
-  const legacyProse = {
+  const proseOnly = {
     key: "ANN3",
     annotationType: "image",
     annotationPosition: JSON.stringify({ pageIndex: 0, rects: [[0, 0, 100, 100]] }),
     annotationComment:
       "Plot 1 [Page 1]\nCalibration: X: 0 -> 10 s | Y: 0 -> 100 V\n#1 (5, 50)"
   };
-  assert.equal(P.parsePlotFromZoteroAnnotation(legacyProse, CFG, null), null);
+  assert.equal(P.parsePlotFromZoteroAnnotation(proseOnly, CFG, null), null);
 });
 
 test("upsertPlotsInStoreNote tags child note with zot-measure-store and writes envelope", async () => {

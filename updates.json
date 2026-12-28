@@ -1,0 +1,19 @@
+{
+  "addons": {
+    "zot-measure@acgsci.github.io": {
+      "updates": [
+        {
+          "version": "1.0.0",
+          "update_link": "https://github.com/acgsci/zot-measure/releases/download/v1.0.0/zot-measure-v1.0.0.xpi",
+          "update_hash": "sha256:6008229fac9f8bdc89c4834d34489dd43f95ab1d15e00a0d489421ec62b49ee7",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "10.0",
+              "strict_max_version": "11.0.*"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
