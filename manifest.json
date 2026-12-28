@@ -1,0 +1,15 @@
+{
+  "manifest_version": 2,
+  "name": "ZotMeasure",
+  "version": "1.0.0",
+  "homepage_url": "https://github.com/acgsci/zot-measure",
+  "description": "Advanced plot-area-first calibration and measurement tool for Zotero 10-11 PDFs. Features a jitter-free two-row HUD with Calibrate/Export popovers, inline calibration dialogs, cached preferences, magnifier loupe with live coordinate readout, drag-to-edit vertices, curve snapping, linear/log10/ln/affine/4-pt homography/dual-Y/polar/ternary calibration, angle & circle tools, closed-loop area & AUC integration, live regression stats, and CSV/MD/JSON/SVG/batch export.",
+  "applications": {
+    "zotero": {
+      "id": "zot-measure@acgsci.github.io",
+      "update_url": "https://acgsci.github.io/zot-measure/updates.json",
+      "strict_min_version": "10.0",
+      "strict_max_version": "11.0.*"
+    }
+  }
+}

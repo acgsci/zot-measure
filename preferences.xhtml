@@ -1,0 +1,217 @@
+<vbox id="zot-measure-prefs"
+      xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+      xmlns:html="http://www.w3.org/1999/xhtml"
+      onload="window.ZotMeasurePrefs &amp;&amp; window.ZotMeasurePrefs.init();">
+  <html:style>
+    #zot-measure-prefs {
+      padding: 8px 4px;
+      gap: 10px;
+    }
+    #zot-measure-prefs .zm-section {
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    #zot-measure-prefs .zm-title {
+      font-weight: 600;
+      font-size: 13px;
+      margin: 0 0 8px 0;
+    }
+    #zot-measure-prefs .zm-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(190px, 1fr));
+      gap: 6px 14px;
+    }
+    #zot-measure-prefs .zm-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 5px 0;
+      flex-wrap: wrap;
+    }
+    #zot-measure-prefs .zm-label {
+      min-width: 175px;
+      font-size: 12px;
+    }
+    #zot-measure-prefs input[type="text"],
+    #zot-measure-prefs input[type="number"],
+    #zot-measure-prefs select {
+      padding: 3px 6px;
+      font-size: 12px;
+    }
+    #zot-measure-prefs .zm-check {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    #zot-measure-prefs .zm-btn {
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    #zot-measure-prefs .zm-hint {
+      font-size: 11px;
+      opacity: 0.78;
+      margin-top: 4px;
+    }
+  </html:style>
+
+  <html:div class="zm-section">
+    <html:div class="zm-title">Drawing Appearance &amp; Overlay Colors</html:div>
+    <html:div class="zm-grid">
+      <html:div class="zm-row">
+        <html:span class="zm-label">Measurement Line Color:</html:span>
+        <html:select data-pref="lineColor" data-palette="1"></html:select>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Scale Bar Color:</html:span>
+        <html:select data-pref="scaleBarColor" data-palette="1"></html:select>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">X-Axis Calibration Color:</html:span>
+        <html:select data-pref="calibXColor" data-palette="1"></html:select>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Y-Axis Calibration Color:</html:span>
+        <html:select data-pref="calibYColor" data-palette="1"></html:select>
+      </html:div>
+    </html:div>
+    <html:div class="zm-row">
+      <html:span class="zm-label">Stroke Width (px):</html:span>
+      <html:input type="number" min="1" max="8" step="1" data-pref="lineWidth" style="width:72px;"/>
+      <html:label class="zm-check" style="margin-left:12px;">
+        <html:input type="checkbox" data-pref="showCalibLines"/>
+        Keep calibration guide lines visible on page
+      </html:label>
+    </html:div>
+  </html:div>
+
+  <html:div class="zm-section">
+    <html:div class="zm-title">Measurement Readout &amp; Precision</html:div>
+    <html:div class="zm-grid">
+      <html:label class="zm-check">
+        <html:input type="checkbox" data-pref="showDeltaXY"/>
+        Show ΔX and ΔY components
+      </html:label>
+      <html:label class="zm-check">
+        <html:input type="checkbox" data-pref="showAngle"/>
+        Show line angle (θ in degrees)
+      </html:label>
+      <html:label class="zm-check">
+        <html:input type="checkbox" data-pref="showPdfPoints"/>
+        Also show raw PDF points (pt) when calibrated
+      </html:label>
+      <html:label class="zm-check">
+        <html:input type="checkbox" data-pref="snapShiftAngle"/>
+        Hold Shift to snap lines to 0° / 45° / 90°
+      </html:label>
+    </html:div>
+    <html:div class="zm-grid" style="margin-top:8px;">
+      <html:div class="zm-row">
+        <html:span class="zm-label">Decimal Places:</html:span>
+        <html:input type="number" min="0" max="6" step="1" data-pref="decimalPlaces" style="width:72px;"/>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Polyline Close-Snap (CSS px):</html:span>
+        <html:input type="text" data-pref="closeSnapPx" style="width:72px;"/>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">AUC Baseline (y₀):</html:span>
+        <html:input type="text" data-pref="aucBaseline" style="width:72px;"/>
+      </html:div>
+    </html:div>
+  </html:div>
+
+  <html:div class="zm-section">
+    <html:div class="zm-title">Digitizing Aids (Magnifier Loupe &amp; Curve Snapping)</html:div>
+    <html:div class="zm-grid">
+      <html:label class="zm-check">
+        <html:input type="checkbox" data-pref="loupeEnabled"/>
+        Enable Magnifier Loupe by default
+      </html:label>
+      <html:label class="zm-check">
+        <html:input type="checkbox" data-pref="curveSnapEnabled"/>
+        Enable Sub-pixel Curve Contrast Snap by default
+      </html:label>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Loupe Zoom (2x–12x):</html:span>
+        <html:input type="number" min="2" max="12" step="1" data-pref="loupeZoom" style="width:72px;"/>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Loupe Diameter (px):</html:span>
+        <html:input type="number" min="80" max="260" step="10" data-pref="loupeSize" style="width:72px;"/>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Curve Snap Radius (px):</html:span>
+        <html:input type="number" min="2" max="25" step="1" data-pref="curveSnapRadiusPx" style="width:72px;"/>
+      </html:div>
+    </html:div>
+  </html:div>
+
+  <html:div class="zm-section">
+    <html:div class="zm-title">Keyboard Shortcuts (Single Key)</html:div>
+    <html:div class="zm-grid">
+      <html:div class="zm-row">
+        <html:span class="zm-label">Hold to Close Polyline:</html:span>
+        <html:input type="text" maxlength="1" data-pref="hotkeyClose" style="width:48px;"/>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Cycle Display Mode:</html:span>
+        <html:input type="text" maxlength="1" data-pref="hotkeyDisplay" style="width:48px;"/>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Toggle Magnifier Loupe:</html:span>
+        <html:input type="text" maxlength="1" data-pref="hotkeyLoupe" style="width:48px;"/>
+      </html:div>
+      <html:div class="zm-row">
+        <html:span class="zm-label">Toggle Curve Snapping:</html:span>
+        <html:input type="text" maxlength="1" data-pref="hotkeyCurveSnap" style="width:48px;"/>
+      </html:div>
+    </html:div>
+  </html:div>
+
+  <html:div class="zm-section">
+    <html:div class="zm-title">Saving Measurements to Zotero Annotations</html:div>
+    <html:div class="zm-row">
+      <html:span class="zm-label">Annotation Tag:</html:span>
+      <html:input type="text" data-pref="annotationTag" style="width:200px;"/>
+    </html:div>
+    <html:div class="zm-row">
+      <html:span class="zm-label">Saved Annotation Type:</html:span>
+      <html:select data-pref="saveType">
+        <html:option value="area">Select Area (Consolidate plot measurements into 1 annotation + comment)</html:option>
+        <html:option value="area+ink">Select Area + Ink Strokes (1 summary box + individual lines)</html:option>
+        <html:option value="ink">Ink Strokes (1 annotation per measurement)</html:option>
+        <html:option value="note">Note Pins (1 pin per measurement)</html:option>
+      </html:select>
+    </html:div>
+    <html:div class="zm-row">
+      <html:span class="zm-label">Saved Annotation Color:</html:span>
+      <html:select data-pref="saveColor" data-palette="1"></html:select>
+    </html:div>
+    <html:div class="zm-row">
+      <html:span class="zm-label">Comment Data Format:</html:span>
+      <html:select data-pref="commentFormat">
+        <html:option value="csv">CSV (x, y — compact &amp; clean in sidebar)</html:option>
+        <html:option value="tsv">TSV (tab-separated — direct paste into Excel/Sheets)</html:option>
+        <html:option value="prose">Prose (detailed human-readable summary)</html:option>
+      </html:select>
+    </html:div>
+    <html:div class="zm-row">
+      <html:label class="zm-check">
+        <html:input type="checkbox" data-pref="bakeAreaOverlay"/>
+        Composite drawn lines &amp; markers into Select Area thumbnail image
+      </html:label>
+    </html:div>
+    <html:div class="zm-hint">
+      Measurements are stored in zoom-invariant PDF page coordinates and can be copied (TSV/Markdown/LaTeX), exported (CSV/Markdown/JSON/SVG/Batch Library CSV), or saved to Zotero annotations.
+    </html:div>
+  </html:div>
+
+  <html:div class="zm-row">
+    <html:button type="button" id="zm-reset-btn" class="zm-btn">Reset to Defaults</html:button>
+  </html:div>
+</vbox>
