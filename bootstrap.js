@@ -1,7 +1,7 @@
 /* global Zotero, Cu, Components, ChromeUtils, Services */
 
 var PLUGIN_ID = "zot-measure@acgsci.github.io";
-var PLUGIN_VERSION = "1.7.0";
+var PLUGIN_VERSION = "1.8.0";
 var BUTTON_GROUP_ID = "zotero-zot-measure-group";
 var BUTTON_ID = "zotero-zot-measure-btn";
 var MENU_BTN_ID = "zotero-zot-measure-menu-btn";
@@ -114,6 +114,7 @@ var ZotMeasurePlugin = {
       "modules/prefs-schema.js",
       "modules/math.js",
       "modules/hud.js",
+      "modules/hud-dialogs.js",
       "modules/actions.js",
       "modules/overlay.js",
       "modules/overlay-input.js",
@@ -523,7 +524,6 @@ var ZotMeasurePlugin = {
       redoStack: [],
       loupeEl: null,
       loupeCanvas: null,
-      hudCollapsed: false,
       hudPos: null,
       keyHandler: null,
       keyUpHandler: null,
@@ -905,16 +905,6 @@ var ZotMeasurePlugin = {
     } catch (_) {
       return null;
     }
-  },
-
-  promptText(title, text, defaultValue = "") {
-    const ps = this.getPromptService();
-    const win = Zotero.getMainWindow();
-    if (!ps) return null;
-    const input = { value: defaultValue };
-    const check = { value: false };
-    const ok = ps.prompt(win, title, text, input, null, check);
-    return ok ? input.value : null;
   },
 
   showToast(message, durationMs = 3000) {

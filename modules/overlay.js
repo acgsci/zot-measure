@@ -51,7 +51,7 @@ Object.assign(ZotMeasurePlugin, {
         const rawTarget = event?.target;
         const targetEl = rawTarget?.nodeType === 3 ? rawTarget.parentElement : rawTarget;
         if (event?.button !== 2 && event?.type !== "contextmenu") {
-          const isHudTarget = Boolean(targetEl?.closest?.(`#${HUD_ID}, .zm-popover, .zm-calib-pop`));
+          const isHudTarget = Boolean(targetEl?.closest?.(`#${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-cursor-menu`));
           const isBadgeTarget = Boolean(session.active && targetEl?.closest?.("[data-plot-badge-id]"));
           if ((this.shouldBlockPdfTextSelection(session) && !isHudTarget) || isBadgeTarget) {
             this.resetPdfViewPointerState(session);
@@ -228,6 +228,31 @@ Object.assign(ZotMeasurePlugin, {
       }
     }
     return [pt[0], pageHeight - pt[1]];
+  },
+
+  pdfToPageViewportPoint(session, pageIndex, pageEl, pdfPt) {
+    if (!session || !pageEl || !Array.isArray(pdfPt) || pdfPt.length < 2) return null;
+    const pageRect = pageEl.getBoundingClientRect?.();
+    if (!pageRect?.width || !pageRect?.height) return null;
+    const metrics = this.getPageMetrics(session, pageIndex, pageEl);
+    if (metrics?.viewport && typeof metrics.viewport.convertToViewportPoint === "function") {
+      try {
+        const vp = metrics.viewport.convertToViewportPoint(pdfPt[0], pdfPt[1]);
+        if (vp && Number.isFinite(vp[0]) && Number.isFinite(vp[1])) {
+          const sx = pageEl.offsetWidth ? pageRect.width / pageEl.offsetWidth : 1;
+          const sy = pageEl.offsetHeight ? pageRect.height / pageEl.offsetHeight : 1;
+          return [vp[0] * sx, vp[1] * sy];
+        }
+      } catch (_) {}
+    }
+    if (metrics?.pageWidth && metrics?.pageHeight) {
+      const sp = this.pdfToSvgPoint(session, pageIndex, pageEl, pdfPt);
+      return [
+        sp[0] * (pageRect.width / metrics.pageWidth),
+        sp[1] * (pageRect.height / metrics.pageHeight)
+      ];
+    }
+    return null;
   },
 
   snapPointIfShift(originPt, targetPt, shiftKey, config) {
@@ -429,7 +454,7 @@ Object.assign(ZotMeasurePlugin, {
     const target = ev.target;
     const targetEl = target?.nodeType === 3 ? target.parentElement : target;
     if (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(targetEl?.tagName)) return;
-    if (targetEl?.closest?.(`#${HUD_ID}, .zm-popover, .zm-calib-pop`)) return;
+    if (targetEl?.closest?.(`#${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-cursor-menu`)) return;
 
     if (
       session._suppressUntilUp &&
@@ -661,8 +686,16 @@ Object.assign(ZotMeasurePlugin, {
 
     const selectionChangeHandler = () => {
       if (!this.shouldBlockPdfTextSelection(session)) return;
-      const activeTag = session.viewerDoc?.activeElement?.tagName;
-      if (activeTag === "INPUT" || activeTag === "TEXTAREA") return;
+      const activeEl = session.viewerDoc?.activeElement;
+      const activeTag = String(activeEl?.tagName || "").toUpperCase();
+      if (
+        activeTag === "INPUT" ||
+        activeTag === "TEXTAREA" ||
+        activeEl?.isContentEditable ||
+        activeEl?.closest?.(".zm-calib-pop, .zm-cursor-menu, .zm-popover")
+      ) {
+        return;
+      }
       this.clearViewerSelection(session);
     };
     session.selectionChangeHandler = selectionChangeHandler;

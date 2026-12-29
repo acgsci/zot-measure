@@ -36,7 +36,7 @@ function loadStorageModules(baseDir) {
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.7.0",
+    PLUGIN_VERSION: "1.8.0",
     SERIES_COLORS: ["#2ea8e5", "#2e9e4f", "#f59e0b"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: { debug() {} },
@@ -99,7 +99,7 @@ test("serializePlotPayload and hydratePlotPayload round-trip full plot state", (
   assert.equal(payload.format, "zot-measure-plot");
   assert.equal(payload.schemaVersion, 1);
   assert.equal(payload.pluginId, "zot-measure@acgsci.github.io");
-  assert.equal(payload.pluginVersion, "1.7.0");
+  assert.equal(payload.pluginVersion, "1.8.0");
   assert.equal(payload.pageIndex, 3);
   assert.deepEqual(Array.from(payload.rectPdf), [10.12, 20.46, 300.79, 400.11]);
   assert.equal(payload.note, 'Sample "A" > B');
@@ -150,7 +150,7 @@ test("buildStoreNoteHTML and parseStoreNoteHTML preserve HTML-special chars and 
   assert.equal(parsed.format, "zot-measure-store");
   assert.equal(parsed.schemaVersion, 1);
   assert.equal(parsed.pluginId, "zot-measure@acgsci.github.io");
-  assert.equal(parsed.pluginVersion, "1.7.0");
+  assert.equal(parsed.pluginVersion, "1.8.0");
   assert.equal(parsed.attachments.ATT123.ANN456.label, "Test <script>&\"' &amp;lt;");
   assert.equal(parsed.attachments.ATT123.ANN456.note, "a < b & c > d");
 
@@ -266,7 +266,7 @@ test("upsertPlotsInStoreNote tags child note with zot-measure-store and writes e
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.7.0",
+    PLUGIN_VERSION: "1.8.0",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -334,7 +334,7 @@ test("upsertPlotsInStoreNote erases existing child note when removing the last p
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.7.0",
+    PLUGIN_VERSION: "1.8.0",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -376,7 +376,7 @@ test("deleteZoteroAnnotationsByKeys erases matching annotations and skips read-o
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.7.0",
+    PLUGIN_VERSION: "1.8.0",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -435,7 +435,7 @@ test("upsertPlotsInStoreNote detects tagged corrupted store note and avoids crea
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.7.0",
+    PLUGIN_VERSION: "1.8.0",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -497,7 +497,7 @@ test("upsertPlotsInStoreNote overwrites poisoned far-future updatedAt timestamp"
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.7.0",
+    PLUGIN_VERSION: "1.8.0",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -860,7 +860,7 @@ test("buildMarkdownExport, buildSummaryNoteHTML, and buildJSONExport include Opt
   assert.equal(json.format, "zot-measure-export");
   assert.equal(json.schemaVersion, 1);
   assert.equal(json.pluginId, "zot-measure@acgsci.github.io");
-  assert.equal(json.pluginVersion, "1.7.0");
+  assert.equal(json.pluginVersion, "1.8.0");
   assert.equal(json.plots[0].measurements[0].coords[0].x, 1);
   assert.equal(json.plots[0].measurements[0].coords[0].y, 20);
   assert.equal(json.plots[0].measurements[0].computed.fullComment, undefined);
@@ -896,7 +896,7 @@ test("standard all-calibrations fixture exports cleanly across every format", ()
   const jsonOut = P.buildJSONExport(fixture.plots, fixture.config, "All Calibrations");
   assert.equal(jsonOut.format, "zot-measure-export");
   assert.equal(jsonOut.plots.length, 8);
-  assert.equal(jsonOut.pluginVersion, "1.7.0");
+  assert.equal(jsonOut.pluginVersion, "1.8.0");
 
   for (const plot of fixture.plots) {
     for (const fmt of ["tsv", "md", "latex"]) {

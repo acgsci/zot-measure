@@ -144,37 +144,6 @@ Object.assign(ZotMeasurePlugin, {
     this.updateHUD(session, `Active Y-Axis: ${session.activeYAxis.toUpperCase()}`);
   },
 
-  renameActivePlot(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot selected.", 2500);
-      return;
-    }
-
-    const newLabel = this.promptText(
-      "Plot Title",
-      "Enter a title/label for this plot (e.g., 'Fig. 2a — Stress-Strain'):",
-      plot.label
-    );
-    if (newLabel === null) return;
-    this.pushHistory(session, "Rename Plot");
-    if (newLabel.trim()) plot.label = newLabel.trim();
-
-    const newNote = this.promptText(
-      `Plot Comment Note (${plot.label})`,
-      "Optional custom note to include in this plot's saved Zotero comment (leave blank for none):",
-      plot.note || ""
-    );
-    if (newNote !== null) {
-      plot.note = newNote.trim();
-    }
-
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Updated ${plot.label}`);
-  },
-
   createNewPointSeries(reader) {
     const session = this.sessions.get(reader);
     const plot = this.getActivePlot(session);
@@ -192,60 +161,29 @@ Object.assign(ZotMeasurePlugin, {
     const nextId = maxSid + 1;
     const defaultName = `Series ${nextId}`;
 
-    const name = this.promptText(
-      `New Point Series (${plot.label})`,
-      "Enter a name for the new point series (e.g., 'Control', 'Treated', 'Run 2'):",
-      defaultName
-    );
-    if (name === null) {
-      this.syncSeriesSelector(session);
-      return;
-    }
-
-    const cleanName = name.trim() || defaultName;
-    const color = this.getNextSeriesColor(plot, config);
-    const newSeries = { id: nextId, name: cleanName, color };
-    plot.series.push(newSeries);
-    plot.activeSeriesId = newSeries.id;
-    plot.dirty = true;
-    session.tool = "point";
-    session.draft = null;
-    this.renderAllOverlays(session);
-    this.updateHUD(session, `Created ${cleanName} (${plot.label}) — Point tool active`);
-  },
-
-  renameActiveSeries(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot selected.", 2500);
-      return;
-    }
-    const config = this.getConfig();
-    const series = this.getActiveSeries(plot, config);
-    if (!series) return;
-
-    const newName = this.promptText(
-      `Rename Point Series (${plot.label})`,
-      "Enter a new name for this point series:",
-      series.name
-    );
-    if (newName === null) return;
-    this.pushHistory(session, "Rename Series");
-    if (newName.trim()) series.name = newName.trim();
-
-    const newColor = this.promptText(
-      `Series Color (${series.name})`,
-      "Optional hex color for this series (e.g., #2ea8e5, #2e9e4f, #f59e0b):",
-      series.color
-    );
-    if (newColor !== null && /^#[0-9a-fA-F]{3,8}$/.test(newColor.trim())) {
-      series.color = newColor.trim();
-    }
-
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Updated series "${series.name}"`);
+    this.openCalibrationPopover(session, {
+      title: `New Point Series (${plot.label})`,
+      fields: [
+        { name: "name", label: "Series Name", value: defaultName, placeholder: "e.g. Control, Treated" }
+      ],
+      onSubmit: ({ name }) => {
+        const cleanName = String(name || "").trim() || defaultName;
+        this.pushHistory(session, "New Series");
+        const color = this.getNextSeriesColor(plot, config);
+        const newSeries = { id: nextId, name: cleanName, color };
+        plot.series.push(newSeries);
+        plot.activeSeriesId = newSeries.id;
+        plot.dirty = true;
+        session.tool = "point";
+        session.draft = null;
+        this.renderAllOverlays(session);
+        this.updateHUD(session, `Created ${cleanName} (${plot.label}) — Point tool active`);
+        return true;
+      },
+      onCancel: () => {
+        this.syncSeriesSelector(session);
+      }
+    });
   },
 
   clearActiveSeriesPoints(reader) {

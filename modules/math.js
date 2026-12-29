@@ -266,112 +266,131 @@ Object.assign(ZotMeasurePlugin, {
 
   completeHomographyCalibration(session, plot, srcPts, { isEdit = false } = {}) {
     const prev = plot.calibration.homography;
-    const defaultCoords = prev?.dstPts?.length === 4
-      ? `${prev.dstPts.map((p) => `${p[0]},${p[1]}`).join("; ")}${prev.xUnit || prev.yUnit ? ` | ${prev.xUnit || ""}, ${prev.yUnit || ""}` : ""}`
+    const defaultPairs = prev?.dstPts?.length === 4
+      ? prev.dstPts.map((p) => `${p[0]},${p[1]}`).join("; ")
       : "0,0; 10,0; 10,10; 0,10";
-    const raw = this.promptText(
-      `${isEdit ? "Edit " : ""}4-Point Homography Calibration (${plot.label})`,
-      "Enter 4 target coordinates as x1,y1; x2,y2; x3,y3; x4,y4 [| xUnit, yUnit]\nExample: 0,0; 10,0; 10,100; 0,100 | s, mV",
-      defaultCoords
-    );
-    if (raw === null) {
-      this.renderPageOverlay(session, plot.pageIndex);
-      return;
-    }
-    const [coordPart, unitPart] = raw.split("|");
-    const pairs = coordPart
-      .split(";")
-      .map((s) => s.trim().split(",").map((v) => parseFloat(v.trim())))
-      .filter((p) => p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
-    if (pairs.length !== 4) {
-      this.showToast("Please provide 4 valid x,y pairs separated by semicolons.", 3800);
-      return;
-    }
-    const A = [];
-    const b = [];
-    for (let i = 0; i < 4; i++) {
-      const [x, y] = srcPts[i];
-      const [X, Y] = pairs[i];
-      A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]);
-      b.push(X);
-      A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]);
-      b.push(Y);
-    }
-    const H = this.solveLinearSystem(A, b);
-    if (!H) {
-      this.showToast("Could not solve homography (points may be collinear).", 3800);
-      return;
-    }
-    let xUnit = "", yUnit = "";
-    if (unitPart) {
-      const u = unitPart.split(",").map((s) => s.trim());
-      xUnit = u[0] || "";
-      yUnit = u[1] || "";
-    }
-    this.pushHistory(session, isEdit ? "Edit Homography" : "Calibrate Homography");
-    plot.calibration.homography = { srcPts, dstPts: pairs, H, xUnit, yUnit };
-    plot.dirty = true;
-    if (!isEdit) session.tool = "point";
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `${plot.label}: 4-Point Homography ${isEdit ? "updated" : "calibrated"}`);
+    this.openCalibrationPopover(session, {
+      title: `${isEdit ? "Edit " : ""}4-Point Perspective Warp (${plot.label})`,
+      fields: [
+        { name: "pairs", label: "4 Coords", value: defaultPairs, placeholder: "x1,y1; x2,y2; x3,y3; x4,y4" },
+        { name: "xUnit", label: "X Unit", value: prev?.xUnit || "", placeholder: "optional (e.g. s)" },
+        { name: "yUnit", label: "Y Unit", value: prev?.yUnit || "", placeholder: "optional (e.g. mV)" }
+      ],
+      onSubmit: ({ pairs: coordPart, xUnit: rawXu, yUnit: rawYu }) => {
+        const pairs = String(coordPart || "")
+          .split(";")
+          .map((s) => s.trim().split(",").map((v) => parseFloat(v.trim())))
+          .filter((p) => p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+        if (pairs.length !== 4) {
+          this.showToast("Please provide 4 valid x,y pairs separated by semicolons.", 3800);
+          return false;
+        }
+        const A = [];
+        const b = [];
+        for (let i = 0; i < 4; i++) {
+          const [x, y] = srcPts[i];
+          const [X, Y] = pairs[i];
+          A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]);
+          b.push(X);
+          A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]);
+          b.push(Y);
+        }
+        const H = this.solveLinearSystem(A, b);
+        if (!H) {
+          this.showToast("Could not solve homography (points may be collinear).", 3800);
+          return false;
+        }
+        const xUnit = String(rawXu || "").trim();
+        const yUnit = String(rawYu || "").trim();
+        this.pushHistory(session, isEdit ? "Edit Homography" : "Calibrate Homography");
+        plot.calibration.homography = { srcPts, dstPts: pairs, H, xUnit, yUnit };
+        plot.dirty = true;
+        if (!isEdit) session.tool = "point";
+        this.renderPageOverlay(session, plot.pageIndex);
+        this.updateHUD(session, `${plot.label}: 4-Point Homography ${isEdit ? "updated" : "calibrated"}`);
+        return true;
+      },
+      onCancel: () => {
+        this.renderPageOverlay(session, plot.pageIndex);
+        this.updateHUD(session);
+      }
+    });
   },
 
   completePolarCalibration(session, plot, center, refPt, { isEdit = false } = {}) {
     const prev = plot.calibration.polar;
-    const defaultVal = prev ? `${prev.rMax}, ${prev.unit || ""}, ${prev.angleUnit || "deg"}` : "1, , deg";
-    const raw = this.promptText(
-      `${isEdit ? "Edit " : ""}Polar Calibration (${plot.label})`,
-      "Enter: rMax[, unit][, deg|rad]\n(Click 1 = Center, Click 2 = Reference Radius at θ=0°)\nExample: 100, dB, deg",
-      defaultVal
-    );
-    if (raw === null) return;
-    const parts = raw.split(",").map((s) => s.trim());
-    const rMax = parseFloat(parts[0]);
-    const distPt = Math.hypot(refPt[0] - center[0], refPt[1] - center[1]);
-    if (!Number.isFinite(rMax) || rMax <= 0 || distPt <= 0) {
-      this.showToast("Enter a positive reference radius.", 3200);
-      return;
-    }
-    const unit = parts[1] || "";
-    const angleUnit = /^rad/i.test(parts[2] || "") ? "rad" : "deg";
-    const refAngle = Math.atan2(refPt[1] - center[1], refPt[0] - center[0]);
-    this.pushHistory(session, isEdit ? "Edit Polar Calibration" : "Calibrate Polar");
-    plot.calibration.polar = {
-      center,
-      refPt,
-      rMax,
-      unit,
-      angleUnit,
-      refAngle,
-      unitsPerPt: rMax / distPt
-    };
-    plot.dirty = true;
-    if (!isEdit) session.tool = "point";
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `${plot.label}: Polar ${isEdit ? "updated" : "calibrated"} (rMax=${rMax})`);
+    this.openCalibrationPopover(session, {
+      title: `${isEdit ? "Edit " : ""}Polar Calibration (${plot.label})`,
+      fields: [
+        { name: "rMax", label: "Ref Radius", value: prev ? String(prev.rMax) : "1", placeholder: "e.g. 100" },
+        { name: "unit", label: "Unit", value: prev?.unit || "", placeholder: "optional (e.g. dB)" },
+        {
+          name: "angleUnit",
+          label: "Angle",
+          type: "select",
+          value: prev?.angleUnit === "rad" ? "rad" : "deg",
+          options: [["deg", "Degrees (deg)"], ["rad", "Radians (rad)"]]
+        }
+      ],
+      onSubmit: ({ rMax: rawR, unit: rawUnit, angleUnit: rawAng }) => {
+        const rMax = parseFloat(String(rawR || "").trim());
+        const distPt = Math.hypot(refPt[0] - center[0], refPt[1] - center[1]);
+        if (!Number.isFinite(rMax) || rMax <= 0 || distPt <= 0) {
+          this.showToast("Enter a positive reference radius.", 3200);
+          return false;
+        }
+        const unit = String(rawUnit || "").trim();
+        const angleUnit = rawAng === "rad" ? "rad" : "deg";
+        const refAngle = Math.atan2(refPt[1] - center[1], refPt[0] - center[0]);
+        this.pushHistory(session, isEdit ? "Edit Polar Calibration" : "Calibrate Polar");
+        plot.calibration.polar = {
+          center,
+          refPt,
+          rMax,
+          unit,
+          angleUnit,
+          refAngle,
+          unitsPerPt: rMax / distPt
+        };
+        plot.dirty = true;
+        if (!isEdit) session.tool = "point";
+        this.renderPageOverlay(session, plot.pageIndex);
+        this.updateHUD(session, `${plot.label}: Polar ${isEdit ? "updated" : "calibrated"} (rMax=${rMax})`);
+        return true;
+      },
+      onCancel: () => {
+        this.renderPageOverlay(session, plot.pageIndex);
+        this.updateHUD(session);
+      }
+    });
   },
 
   completeTernaryCalibration(session, plot, vertices, { isEdit = false } = {}) {
     const prev = plot.calibration.ternary;
-    const defaultVal = prev
-      ? `${(prev.labels || ["A", "B", "C"]).join(", ")}, ${prev.scale || 100}`
-      : "A, B, C, 100";
-    const raw = this.promptText(
-      `${isEdit ? "Edit " : ""}Ternary Calibration (${plot.label})`,
-      "Enter: labelA, labelB, labelC[, sumScale]\nExample: A, B, C, 100",
-      defaultVal
-    );
-    if (raw === null) return;
-    const parts = raw.split(",").map((s) => s.trim()).filter(Boolean);
-    const labels = [parts[0] || "A", parts[1] || "B", parts[2] || "C"];
-    const sc = parseFloat(parts[3]);
-    const scale = Number.isFinite(sc) && sc > 0 ? sc : 100;
-    this.pushHistory(session, isEdit ? "Edit Ternary Calibration" : "Calibrate Ternary");
-    plot.calibration.ternary = { vertices, labels, scale };
-    plot.dirty = true;
-    if (!isEdit) session.tool = "point";
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `${plot.label}: Ternary (${labels.join("/")}) ${isEdit ? "updated" : "calibrated"}`);
+    this.openCalibrationPopover(session, {
+      title: `${isEdit ? "Edit " : ""}Ternary Calibration (${plot.label})`,
+      fields: [
+        { name: "labels", label: "Labels", value: prev?.labels ? prev.labels.join(", ") : "A, B, C", placeholder: "A, B, C" },
+        { name: "scale", label: "Sum Scale", value: prev ? String(prev.scale || 100) : "100", placeholder: "100" }
+      ],
+      onSubmit: ({ labels: rawLabels, scale: rawScale }) => {
+        const parts = String(rawLabels || "").split(",").map((s) => s.trim()).filter(Boolean);
+        const labels = [parts[0] || "A", parts[1] || "B", parts[2] || "C"];
+        const sc = parseFloat(String(rawScale || "").trim());
+        const scale = Number.isFinite(sc) && sc > 0 ? sc : 100;
+        this.pushHistory(session, isEdit ? "Edit Ternary Calibration" : "Calibrate Ternary");
+        plot.calibration.ternary = { vertices, labels, scale };
+        plot.dirty = true;
+        if (!isEdit) session.tool = "point";
+        this.renderPageOverlay(session, plot.pageIndex);
+        this.updateHUD(session, `${plot.label}: Ternary (${labels.join("/")}) ${isEdit ? "updated" : "calibrated"}`);
+        return true;
+      },
+      onCancel: () => {
+        this.renderPageOverlay(session, plot.pageIndex);
+        this.updateHUD(session);
+      }
+    });
   },
 
   editCalibrationByKey(session, plot, calKey) {

@@ -528,6 +528,17 @@ Object.assign(ZotMeasurePlugin, {
       .filter((st) => st && st.n >= 2);
   },
 
+  buildPlotTableRowCells(plot, r) {
+    const isPolar = Boolean(plot.calibration?.polar);
+    const isTernary = Boolean(plot.calibration?.ternary);
+    const coords = isPolar
+      ? [r.polarR, r.polarTheta]
+      : isTernary
+        ? [r.ternA, r.ternB, r.ternC]
+        : [r.x, r.y];
+    return [r.id, r.series, r.typeLabel, ...coords, r.distance, r.totalDistance, r.area, r.dx, r.dy, r.angleDeg, r.angleRad];
+  },
+
   buildSummaryNoteHTML(plots, config, docTitle = "PDF") {
     const dp = Number.isInteger(config?.decimalPlaces) ? config.decimalPlaces : 3;
     const fmt = (v) => (Number.isFinite(v) ? this.fmtNum(v, dp) : "");
@@ -563,17 +574,9 @@ Object.assign(ZotMeasurePlugin, {
         `<table><thead><tr><th>ID</th><th>Series</th><th>Type</th>${coordHeaders}${hdrs.slice(tailStart).map((h) => `<th>${this.escapeHTML(h)}</th>`).join("")}</tr></thead><tbody>`
       );
       for (const r of rows) {
-        const coordCells = isPolar
-          ? `<td>${this.escapeHTML(r.polarR)}</td><td>${this.escapeHTML(r.polarTheta)}</td>`
-          : isTernary
-            ? `<td>${this.escapeHTML(r.ternA)}</td><td>${this.escapeHTML(r.ternB)}</td><td>${this.escapeHTML(r.ternC)}</td>`
-            : `<td>${this.escapeHTML(r.x)}</td><td>${this.escapeHTML(r.y)}</td>`;
+        const cells = this.buildPlotTableRowCells(plot, r);
         html.push(
-          `<tr><td>${r.id}</td><td>${this.escapeHTML(r.series)}</td>` +
-            `<td>${this.escapeHTML(r.typeLabel)}</td>${coordCells}` +
-            `<td>${this.escapeHTML(r.distance)}</td><td>${this.escapeHTML(r.totalDistance)}</td>` +
-            `<td>${this.escapeHTML(r.area)}</td><td>${this.escapeHTML(r.dx)}</td><td>${this.escapeHTML(r.dy)}</td>` +
-            `<td>${this.escapeHTML(r.angleDeg)}</td><td>${this.escapeHTML(r.angleRad)}</td></tr>`
+          `<tr>${cells.map((c, i) => (i === 0 ? `<td>${c}</td>` : `<td>${this.escapeHTML(c)}</td>`)).join("")}</tr>`
         );
       }
       html.push("</tbody></table>");
@@ -666,14 +669,8 @@ Object.assign(ZotMeasurePlugin, {
       const aligns = hdrs.map((h, i) => (i === 1 || i === 2 ? "---" : "---:"));
       md.push(`| ${hdrs.join(" | ")} |`, `| ${aligns.join(" | ")} |`);
       for (const r of rows) {
-        const coords = isPolar
-          ? [r.polarR, r.polarTheta]
-          : isTernary
-            ? [r.ternA, r.ternB, r.ternC]
-            : [r.x, r.y];
-        md.push(
-          `| ${r.id} | ${escPipe(r.series)} | ${escPipe(r.typeLabel)} | ${coords.map(escPipe).join(" | ")} | ${escPipe(r.distance)} | ${escPipe(r.totalDistance)} | ${escPipe(r.area)} | ${escPipe(r.dx)} | ${escPipe(r.dy)} | ${escPipe(r.angleDeg)} | ${escPipe(r.angleRad)} |`
-        );
+        const cells = this.buildPlotTableRowCells(plot, r);
+        md.push(`| ${cells.map((c, i) => (i === 0 ? c : escPipe(c))).join(" | ")} |`);
       }
       md.push("");
 
@@ -704,7 +701,7 @@ Object.assign(ZotMeasurePlugin, {
       : (typeof PLUGIN_ID !== "undefined" ? PLUGIN_ID : "zot-measure@acgsci.github.io");
     const pluginVersion = typeof this.getPluginVersion === "function"
       ? this.getPluginVersion()
-      : (typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.7.0");
+      : (typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.8.0");
     return {
       format: "zot-measure-export",
       schemaVersion: 1,
@@ -871,14 +868,7 @@ Object.assign(ZotMeasurePlugin, {
     const headers = this.buildPlotTableHeaders(plot, tidyRows);
     const align = isTernary ? "rllrrrrrrrrrr" : "rllrrrrrrrrr";
 
-    const rows = tidyRows.map((r) => {
-      const coords = isPolar
-        ? [r.polarR, r.polarTheta]
-        : isTernary
-          ? [r.ternA, r.ternB, r.ternC]
-          : [r.x, r.y];
-      return [r.id, r.series, r.typeLabel, ...coords, r.distance, r.totalDistance, r.area, r.dx, r.dy, r.angleDeg, r.angleRad];
-    });
+    const rows = tidyRows.map((r) => this.buildPlotTableRowCells(plot, r));
 
     const fmt = String(format || "tsv").toLowerCase();
     if (fmt === "md") {

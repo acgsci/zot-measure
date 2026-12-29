@@ -2,6 +2,14 @@
 
 All notable changes to ZotMeasure are documented in this file.
 
+## v1.8.0 - 2026-12-29
+
+- Fixed duplicate `hudCollapsed` property in `bootstrap.js` so saved collapsed/expanded state (defaulting to collapsed) is honored on new PDF sessions.
+- Split HUD popovers, dialogs, inline rename, color picker, and shortcuts help into `modules/hud-dialogs.js`, unifying `openInlinePlotRename()` and `openInlineSeriesRename()` into `openInlineRenamePopover()` and `bindSelectDoubleClickRename()`.
+- Added full text selection and standard editing shortcut support (`Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+Z`, `Ctrl+Y`, drag/double-click selection) inside all popover inputs and textareas via `isolateTextPopoverEvents()`, CSS `user-select: text`, and viewer/selection guard exemptions.
+- Converted `completeHomographyCalibration()`, `completePolarCalibration()`, `completeTernaryCalibration()`, and `createNewPointSeries()` from blocking `promptText` dialogs to non-blocking `openCalibrationPopover` dialogs, and removed dead `promptText()`, `renameActivePlot()`, and `renameActiveSeries()` helpers.
+- Extracted shared `pdfToPageViewportPoint()` projection helper (`modules/overlay.js`) and `buildPlotTableRowCells()` export helper (`modules/storage-export.js`), and made `Sync Sample` undo atomic (single `Ctrl+Z` reverts all linked points dropped together).
+
 ## v1.7.0 - 2026-12-29
 
 - Added Shared Axes across plots in the same PDF (`Calibrate [2]` -> `Link Axis to Plot...`, hotkey `K`): supports `X -> X`, `Y -> Y`, `Both X & Y`, and cross-axis `X -> Y` / `Y -> X` links.

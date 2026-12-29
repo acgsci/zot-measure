@@ -213,9 +213,9 @@ Object.assign(ZotMeasurePlugin, {
       }
   },
 
-  commitMeasurement(session, plot, { type, points, pageIndex, seriesId = null, closed = false, historyLabel = null, switchedPlot = false }) {
+  commitMeasurement(session, plot, { type, points, pageIndex, seriesId = null, closed = false, historyLabel = null, switchedPlot = false, skipHistory = false }) {
     const config = this.getConfig();
-    this.pushHistory(session, historyLabel || `Add ${type}`);
+    if (!skipHistory) this.pushHistory(session, historyLabel || `Add ${type}`);
     const m = {
       id: this.getNextMeasurementId(plot, type, seriesId),
       plotId: plot.id,
@@ -513,7 +513,8 @@ Object.assign(ZotMeasurePlugin, {
               pageIndex: proj.plot.pageIndex,
               seriesId: dstSeries.id,
               historyLabel: "Sync Sample Point",
-              switchedPlot: false
+              switchedPlot: false,
+              skipHistory: true
             });
             syncedCount++;
           }

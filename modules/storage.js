@@ -41,7 +41,7 @@ Object.assign(ZotMeasurePlugin, {
   },
 
   getPluginVersion() {
-    return typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.7.0";
+    return typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.8.0";
   },
 
   createEmptyStore() {
