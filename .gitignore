@@ -1,5 +1,9 @@
-dist/
-*.zip
-*.xpi
-node_modules/
+# OS & editor files
+Thumbs.db
 .DS_Store
+Desktop.ini
+*.log
+*.swp
+
+# Local release builds (built automatically on v* tags via GitHub Actions)
+dist/

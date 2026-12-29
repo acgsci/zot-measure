@@ -1,7 +1,7 @@
 /* global Zotero, Cu, Components, ChromeUtils, Services */
 
 var PLUGIN_ID = "zot-measure@acgsci.github.io";
-var PLUGIN_VERSION = "1.0.0";
+var PLUGIN_VERSION = "1.5.1";
 var BUTTON_GROUP_ID = "zotero-zot-measure-group";
 var BUTTON_ID = "zotero-zot-measure-btn";
 var MENU_BTN_ID = "zotero-zot-measure-menu-btn";
@@ -21,12 +21,41 @@ var TOOL_LABELS = {
   calibY2: "Cal Y2",
   calibHomography: "4-Pt Warp",
   calibPolar: "Polar",
-  calibTernary: "Ternary",
+  calibTernary: "Tern",
   line: "Line",
   polyline: "Polyline",
   point: "Point",
   angle: "Angle",
   circle: "Circle"
+};
+
+var TOOL_HOTKEYS = {
+  select: "s",
+  area: "a",
+  scale: "b",
+  calibX: "x",
+  calibY: "y",
+  line: "l",
+  polyline: "o",
+  point: "p",
+  angle: "n",
+  circle: "c"
+};
+
+var TOOL_SHORT_LABELS = {
+  scale: "Scale",
+  calibX: "Cal X",
+  calibY: "Cal Y",
+  calibY2: "Y2",
+  calibHomography: "Warp",
+  calibPolar: "Polar",
+  calibTernary: "Tern",
+  line: "Line",
+  polyline: "Poly",
+  point: "Point",
+  angle: "Angle",
+  circle: "Circle",
+  select: "Select"
 };
 
 var SERIES_COLORS = [
@@ -61,6 +90,7 @@ var ZotMeasurePlugin = {
   _cachedConfig: null,
   _modulesLoaded: false,
   injectedElements: new Set(),
+  toolbarShortcutListeners: new Map(),
   sessions: new WeakMap(),
   allSessions: new Set(),
 
@@ -82,6 +112,7 @@ var ZotMeasurePlugin = {
       "modules/prefs-schema.js",
       "modules/math.js",
       "modules/hud.js",
+      "modules/actions.js",
       "modules/overlay.js",
       "modules/overlay-input.js",
       "modules/storage.js",
@@ -246,6 +277,14 @@ var ZotMeasurePlugin = {
       }
       this.prefPaneID = null;
     }
+
+    for (const [doc, handler] of this.toolbarShortcutListeners.entries()) {
+      try {
+        doc.removeEventListener("keydown", handler, true);
+        delete doc._zmShortcutHandler;
+      } catch (_) {}
+    }
+    this.toolbarShortcutListeners.clear();
 
     for (const session of Array.from(this.allSessions)) {
       this.destroySession(session);
@@ -431,6 +470,12 @@ var ZotMeasurePlugin = {
       overlays: new Map(), // pageIndex -> { pageEl, svg, pageWidth, pageHeight }
       hudEl: null,
       hudRefs: null,
+      hudCollapsed: (() => {
+        try {
+          const v = Zotero.Prefs.get((this.PREF_BRANCH || "extensions.zotMeasure.") + "hudCollapsed", true);
+          return v === undefined || v === null ? true : Boolean(v);
+        } catch (_) { return true; }
+      })(),
       observer: null,
       eventListeners: [],
       cKeyHeld: false,
@@ -536,8 +581,13 @@ var ZotMeasurePlugin = {
     }
     session.eventListeners = [];
 
+    this.closeCursorMenu?.(session);
     this.closeHudPopover?.(session);
     this.closeCalibrationPopover?.(session);
+    if (session._hudResizeCleanup) {
+      this.safeCall(() => session._hudResizeCleanup());
+      session._hudResizeCleanup = null;
+    }
     if (session.loupeEl) {
       this.safeCall(() => session.loupeEl.remove());
       this.injectedElements.delete(session.loupeEl);

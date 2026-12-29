@@ -177,11 +177,11 @@ Object.assign(ZotMeasurePlugin, {
     };
   },
 
-  completeScaleBarCalibration(session, plot, p1, p2) {
+  completeScaleBarCalibration(session, plot, p1, p2, { isEdit = false } = {}) {
     const distPt = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     const prev = plot.calibration.scaleBar;
     this.openCalibrationPopover(session, {
-      title: `Scale Bar (${plot.label})`,
+      title: `${isEdit ? "Edit " : ""}Scale Bar (${plot.label})`,
       fields: [
         { name: "length", label: "Length", value: prev ? String(prev.knownLength) : "100", placeholder: "e.g. 100" },
         { name: "unit", label: "Unit", value: prev ? prev.unit : "um", placeholder: "e.g. um, nm, mm" }
@@ -193,10 +193,10 @@ Object.assign(ZotMeasurePlugin, {
           this.showToast("Scale length must be a positive number.", 3500);
           return false;
         }
-        this.pushHistory(session, "Calibrate Scale");
+        this.pushHistory(session, isEdit ? "Edit Scale Bar" : "Calibrate Scale");
         plot.calibration.scaleBar = { p1, p2, knownLength, unit: u, unitsPerPt: knownLength / distPt };
         plot.dirty = true;
-        session.tool = "line";
+        if (!isEdit) session.tool = "line";
         this.renderPageOverlay(session, plot.pageIndex);
         this.updateHUD(session, `${plot.label} scale: ${knownLength}${u ? " " + u : ""}`);
         return true;
@@ -208,11 +208,11 @@ Object.assign(ZotMeasurePlugin, {
     });
   },
 
-  completeAxisCalibration(session, plot, axisKey, p1, p2) {
+  completeAxisCalibration(session, plot, axisKey, p1, p2, { isEdit = false } = {}) {
     const axisName = axisKey === "xAxis" ? "X-Axis" : axisKey === "y2Axis" ? "Secondary Y2-Axis" : "Y-Axis";
     const prev = plot.calibration[axisKey];
     this.openCalibrationPopover(session, {
-      title: `Calibrate ${axisName} (${plot.label})`,
+      title: `${isEdit ? "Edit " : "Calibrate "}${axisName} (${plot.label})`,
       fields: [
         { name: "v1", label: "Start", value: prev ? String(prev.v1) : "0", placeholder: "e.g. 0" },
         { name: "v2", label: "End", value: prev ? String(prev.v2) : "10", placeholder: "e.g. 10" },
@@ -237,16 +237,18 @@ Object.assign(ZotMeasurePlugin, {
           this.showToast("Logarithmic axis calibration requires strictly positive values (> 0).", 4000);
           return false;
         }
-        this.pushHistory(session, `Calibrate ${axisName}`);
+        this.pushHistory(session, `${isEdit ? "Edit " : "Calibrate "}${axisName}`);
         plot.calibration[axisKey] = { p1, p2, v1, v2, unit: u, mode };
         plot.dirty = true;
-        if (axisKey === "xAxis" && !plot.calibration.yAxis) {
-          session.tool = "calibY";
-        } else if (axisKey === "y2Axis") {
-          session.activeYAxis = "y2";
-          session.tool = "point";
-        } else {
-          session.tool = "line";
+        if (!isEdit) {
+          if (axisKey === "xAxis" && !plot.calibration.yAxis) {
+            session.tool = "calibY";
+          } else if (axisKey === "y2Axis") {
+            session.activeYAxis = "y2";
+            session.tool = "point";
+          } else {
+            session.tool = "line";
+          }
         }
         this.renderPageOverlay(session, plot.pageIndex);
         this.updateHUD(
@@ -262,11 +264,15 @@ Object.assign(ZotMeasurePlugin, {
     });
   },
 
-  completeHomographyCalibration(session, plot, srcPts) {
+  completeHomographyCalibration(session, plot, srcPts, { isEdit = false } = {}) {
+    const prev = plot.calibration.homography;
+    const defaultCoords = prev?.dstPts?.length === 4
+      ? `${prev.dstPts.map((p) => `${p[0]},${p[1]}`).join("; ")}${prev.xUnit || prev.yUnit ? ` | ${prev.xUnit || ""}, ${prev.yUnit || ""}` : ""}`
+      : "0,0; 10,0; 10,10; 0,10";
     const raw = this.promptText(
-      `4-Point Homography Calibration (${plot.label})`,
+      `${isEdit ? "Edit " : ""}4-Point Homography Calibration (${plot.label})`,
       "Enter 4 target coordinates as x1,y1; x2,y2; x3,y3; x4,y4 [| xUnit, yUnit]\nExample: 0,0; 10,0; 10,100; 0,100 | s, mV",
-      "0,0; 10,0; 10,10; 0,10"
+      defaultCoords
     );
     if (raw === null) {
       this.renderPageOverlay(session, plot.pageIndex);
@@ -302,19 +308,21 @@ Object.assign(ZotMeasurePlugin, {
       xUnit = u[0] || "";
       yUnit = u[1] || "";
     }
-    this.pushHistory(session, "Calibrate Homography");
+    this.pushHistory(session, isEdit ? "Edit Homography" : "Calibrate Homography");
     plot.calibration.homography = { srcPts, dstPts: pairs, H, xUnit, yUnit };
     plot.dirty = true;
-    session.tool = "point";
+    if (!isEdit) session.tool = "point";
     this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `${plot.label}: 4-Point Homography calibrated`);
+    this.updateHUD(session, `${plot.label}: 4-Point Homography ${isEdit ? "updated" : "calibrated"}`);
   },
 
-  completePolarCalibration(session, plot, center, refPt) {
+  completePolarCalibration(session, plot, center, refPt, { isEdit = false } = {}) {
+    const prev = plot.calibration.polar;
+    const defaultVal = prev ? `${prev.rMax}, ${prev.unit || ""}, ${prev.angleUnit || "deg"}` : "1, , deg";
     const raw = this.promptText(
-      `Polar Calibration (${plot.label})`,
+      `${isEdit ? "Edit " : ""}Polar Calibration (${plot.label})`,
       "Enter: rMax[, unit][, deg|rad]\n(Click 1 = Center, Click 2 = Reference Radius at θ=0°)\nExample: 100, dB, deg",
-      "1, , deg"
+      defaultVal
     );
     if (raw === null) return;
     const parts = raw.split(",").map((s) => s.trim());
@@ -327,7 +335,7 @@ Object.assign(ZotMeasurePlugin, {
     const unit = parts[1] || "";
     const angleUnit = /^rad/i.test(parts[2] || "") ? "rad" : "deg";
     const refAngle = Math.atan2(refPt[1] - center[1], refPt[0] - center[0]);
-    this.pushHistory(session, "Calibrate Polar");
+    this.pushHistory(session, isEdit ? "Edit Polar Calibration" : "Calibrate Polar");
     plot.calibration.polar = {
       center,
       refPt,
@@ -338,28 +346,48 @@ Object.assign(ZotMeasurePlugin, {
       unitsPerPt: rMax / distPt
     };
     plot.dirty = true;
-    session.tool = "point";
+    if (!isEdit) session.tool = "point";
     this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `${plot.label}: Polar calibrated (rMax=${rMax})`);
+    this.updateHUD(session, `${plot.label}: Polar ${isEdit ? "updated" : "calibrated"} (rMax=${rMax})`);
   },
 
-  completeTernaryCalibration(session, plot, vertices) {
+  completeTernaryCalibration(session, plot, vertices, { isEdit = false } = {}) {
+    const prev = plot.calibration.ternary;
+    const defaultVal = prev
+      ? `${(prev.labels || ["A", "B", "C"]).join(", ")}, ${prev.scale || 100}`
+      : "A, B, C, 100";
     const raw = this.promptText(
-      `Ternary Calibration (${plot.label})`,
+      `${isEdit ? "Edit " : ""}Ternary Calibration (${plot.label})`,
       "Enter: labelA, labelB, labelC[, sumScale]\nExample: A, B, C, 100",
-      "A, B, C, 100"
+      defaultVal
     );
     if (raw === null) return;
     const parts = raw.split(",").map((s) => s.trim()).filter(Boolean);
     const labels = [parts[0] || "A", parts[1] || "B", parts[2] || "C"];
     const sc = parseFloat(parts[3]);
     const scale = Number.isFinite(sc) && sc > 0 ? sc : 100;
-    this.pushHistory(session, "Calibrate Ternary");
+    this.pushHistory(session, isEdit ? "Edit Ternary Calibration" : "Calibrate Ternary");
     plot.calibration.ternary = { vertices, labels, scale };
     plot.dirty = true;
-    session.tool = "point";
+    if (!isEdit) session.tool = "point";
     this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `${plot.label}: Ternary (${labels.join("/")}) calibrated`);
+    this.updateHUD(session, `${plot.label}: Ternary (${labels.join("/")}) ${isEdit ? "updated" : "calibrated"}`);
+  },
+
+  editCalibrationByKey(session, plot, calKey) {
+    const cal = plot?.calibration;
+    if (!cal || !cal[calKey]) return;
+    if (calKey === "scaleBar") {
+      this.completeScaleBarCalibration(session, plot, cal.scaleBar.p1, cal.scaleBar.p2, { isEdit: true });
+    } else if (calKey === "xAxis" || calKey === "yAxis" || calKey === "y2Axis") {
+      this.completeAxisCalibration(session, plot, calKey, cal[calKey].p1, cal[calKey].p2, { isEdit: true });
+    } else if (calKey === "homography") {
+      this.completeHomographyCalibration(session, plot, cal.homography.srcPts, { isEdit: true });
+    } else if (calKey === "polar") {
+      this.completePolarCalibration(session, plot, cal.polar.center, cal.polar.refPt, { isEdit: true });
+    } else if (calKey === "ternary") {
+      this.completeTernaryCalibration(session, plot, cal.ternary.vertices, { isEdit: true });
+    }
   },
 
   isPolylineClosed(m) {
@@ -598,6 +626,28 @@ Object.assign(ZotMeasurePlugin, {
     };
   },
 
+  computeVertexAngle(pPrev, pCurr, pNext, cal, yAxisPref = "y1") {
+    if (!pPrev || !pCurr || !pNext) return null;
+    const yAx = yAxisPref === "y2" && cal?.y2Axis ? cal.y2Axis : cal?.yAxis;
+    const useDataSpace =
+      !cal?.polar &&
+      !cal?.ternary &&
+      Boolean(
+        cal?.homography?.H ||
+          (cal?.xAxis && yAx && cal.xAxis.mode === "linear" && yAx.mode === "linear")
+      );
+    const a = useDataSpace ? this.mapPointToPlotXY(pPrev, cal, yAxisPref) : { x: pPrev[0], y: pPrev[1] };
+    const b = useDataSpace ? this.mapPointToPlotXY(pCurr, cal, yAxisPref) : { x: pCurr[0], y: pCurr[1] };
+    const c = useDataSpace ? this.mapPointToPlotXY(pNext, cal, yAxisPref) : { x: pNext[0], y: pNext[1] };
+    const v1x = a.x - b.x, v1y = a.y - b.y;
+    const v2x = c.x - b.x, v2y = c.y - b.y;
+    const n1 = Math.hypot(v1x, v1y), n2 = Math.hypot(v2x, v2y);
+    if (n1 <= 1e-9 || n2 <= 1e-9) return null;
+    const cosA = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (n1 * n2)));
+    const rad = Math.acos(cosA);
+    return { deg: (rad * 180) / Math.PI, rad };
+  },
+
   computeMeasurementInfo(m, cal, config, plot = null) {
     const dp = config.decimalPlaces;
     const yPref = m.yAxis === "y2" && cal?.y2Axis ? "y2" : "y1";
@@ -663,7 +713,14 @@ Object.assign(ZotMeasurePlugin, {
         areaStr: `${this.fmtNum(area, dp)}${areaU}`,
         dxStr: "",
         dyStr: "",
-        angleStr: ""
+        angleStr: "",
+        radiusVal: rVal,
+        diameterVal: diam,
+        circumferenceVal: circ,
+        areaVal: area,
+        distanceUnit: unit,
+        areaUnit: unit ? `${unit}²` : "pt²",
+        yAxis: yPref
       };
     }
     if (m.type === "point") {
@@ -691,7 +748,12 @@ Object.assign(ZotMeasurePlugin, {
         dyStr: cal?.homography?.H || yAx
           ? `${this.fmtNum(mappedPt.y, dp)} ${mappedPt.yUnit}`.trim()
           : `${this.fmtNum(pt[1], 1)} pt`,
-        angleStr: ""
+        angleStr: "",
+        xVal: mappedPt.x,
+        yVal: mappedPt.y,
+        xUnit: mappedPt.xUnit || (cal?.xAxis || cal?.homography?.H ? "" : "pt"),
+        yUnit: mappedPt.yUnit || (yAx || cal?.homography?.H ? "" : "pt"),
+        yAxis: yPref
       };
     }
 
@@ -708,7 +770,16 @@ Object.assign(ZotMeasurePlugin, {
             : "",
         dxStr: `${this.fmtNum(seg.dxVal, dp)}${seg.dxUnit ? " " + seg.dxUnit : ""}`,
         dyStr: `${this.fmtNum(seg.dyVal, dp)}${seg.dyUnit ? " " + seg.dyUnit : ""}`,
-        angleStr: `${this.fmtNum(seg.angleDeg, 1)}°`
+        angleStr: `${this.fmtNum(seg.angleDeg, 1)}°`,
+        distanceVal: seg.distVal,
+        distanceUnit: seg.distUnit || "",
+        dxVal: seg.dxVal,
+        dyVal: seg.dyVal,
+        xUnit: seg.dxUnit || "",
+        yUnit: seg.dyUnit || "",
+        angleDeg: seg.angleDeg,
+        angleRad: (seg.angleDeg * Math.PI) / 180,
+        yAxis: yPref
       };
     }
 
@@ -764,9 +835,12 @@ Object.assign(ZotMeasurePlugin, {
           `Segments: [${segLabels.join(", ")}]\n` +
           `Calibration: ${this.formatCalibrationSummary(cal)}`,
         distanceStr: lenStr,
+        distanceVal: allHaveDist ? totalCal : totalPt,
+        distanceUnit: allHaveDist ? unit : "pt",
         dxStr: "",
         dyStr: "",
-        angleStr: ""
+        angleStr: "",
+        yAxis: yPref
       };
     }
 
@@ -778,6 +852,8 @@ Object.assign(ZotMeasurePlugin, {
       areaVal: aucInfo ? aucInfo.aucVal : null,
       areaUnit: aucInfo ? aucInfo.aucUnit : "",
       areaStr: aucInfo ? `AUC=${aucInfo.aucStr}` : "",
+      aucVal: aucInfo ? aucInfo.aucVal : null,
+      aucUnit: aucInfo ? aucInfo.aucUnit : "",
       shortLabel,
       fullComment:
         `Plot Polyline #${m.id} [Page ${m.pageIndex + 1}]: Total Length = ${lenStr} (${segPts.length} pts)${aucSuffix}\n` +
@@ -785,9 +861,15 @@ Object.assign(ZotMeasurePlugin, {
         `Net Displacement: ${net.shortLabel}\n` +
         `Calibration: ${this.formatCalibrationSummary(cal)}`,
       distanceStr: lenStr,
+      distanceVal: allHaveDist ? totalCal : totalPt,
+      distanceUnit: allHaveDist ? unit : "pt",
       dxStr: `${this.fmtNum(net.dxVal, dp)}${net.dxUnit ? " " + net.dxUnit : ""}`,
       dyStr: `${this.fmtNum(net.dyVal, dp)}${net.dyUnit ? " " + net.dyUnit : ""}`,
-      angleStr: `${this.fmtNum(net.angleDeg, 1)}°`
+      dxVal: net.dxVal,
+      dyVal: net.dyVal,
+      angleStr: `${this.fmtNum(net.angleDeg, 1)}°`,
+      angleDeg: net.angleDeg,
+      yAxis: yPref
     };
   },
 

@@ -206,19 +206,32 @@ Object.assign(ZotMeasurePlugin, {
       if (this.shouldBlockPdfTextSelection(session)) this.clearViewerSelection(session);
       const config = this.getConfig();
 
-      // Clicking a plot's header badge always switches to that plot cleanly without placing a point
+      // Clicking a plot's header badge selects it; double-clicking opens inline rename
       const badgeEl = ev.target?.closest?.("[data-plot-badge-id]");
       if (badgeEl) {
         const badgePlotId = parseInt(badgeEl.getAttribute("data-plot-badge-id"), 10);
         const badgePlot = session.plots.find((p) => p.id === badgePlotId);
         if (badgePlot) {
+          const now = Date.now();
+          const isDouble =
+            session._lastBadgeClick &&
+            session._lastBadgeClick.plotId === badgePlot.id &&
+            now - session._lastBadgeClick.time <= 450;
+          if (isDouble) {
+            session._lastBadgeClick = null;
+            session.activePlotId = badgePlot.id;
+            this.openInlinePlotRename(session, badgePlot, badgeEl);
+            return;
+          }
+          session._lastBadgeClick = { plotId: badgePlot.id, time: now };
+          const changed = session.activePlotId !== badgePlot.id;
           session.activePlotId = badgePlot.id;
           session.draft = null;
           if (session.tool === "area") {
-            session.tool = "line";
+            session.tool = this.hasAnyCalibration(badgePlot.calibration) ? "line" : null;
           }
-          this.renderAllOverlays(session);
-          this.updateHUD(session, `Active: ${badgePlot.label}`);
+          if (changed) this.renderAllOverlays(session);
+          this.updateHUD(session, `Active: ${badgePlot.label} (double-click badge to rename)`);
           return;
         }
       }
@@ -317,11 +330,11 @@ Object.assign(ZotMeasurePlugin, {
         this.pushHistory(session, "Add Plot");
         session.plots.push(plot);
         session.activePlotId = plot.id;
-        session.tool = "line"; // Ready to measure or pick Scale Bar / Cal X / Cal Y
+        session.tool = null; // Highlight calibration buttons next before measuring
         this.renderAllOverlays(session);
         this.updateHUD(
           session,
-          `${plot.label} created — pick Scale/Cal X/Cal Y or measure`
+          `${plot.label} created — Step 2: calibrate (Scale Bar, Cal X, or Cal Y)`
         );
         return;
       }
@@ -637,6 +650,8 @@ Object.assign(ZotMeasurePlugin, {
     ctx.moveTo(mid, 0); ctx.lineTo(mid, size);
     ctx.stroke();
 
+    const isInspect = Boolean(session.loupeActive && !session.tool);
+    lens.style.borderColor = isInspect ? "#38bdf8" : "";
     if (session.loupeReadout && pt) {
       if (preReadout !== null) {
         session.loupeReadout.textContent = preReadout;
@@ -644,12 +659,13 @@ Object.assign(ZotMeasurePlugin, {
         const hoveredPlot =
           this.findPlotAtPoint(session, pageIndex, pt) ||
           (this.getActivePlot(session)?.pageIndex === pageIndex ? this.getActivePlot(session) : null);
-        session.loupeReadout.textContent = this.formatCursorReadout(
+        const coords = this.formatCursorReadout(
           pt,
           hoveredPlot?.calibration || null,
           config,
           session.activeYAxis
         );
+        session.loupeReadout.textContent = isInspect ? `Inspect · ${coords}` : coords;
       }
     }
 

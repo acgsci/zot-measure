@@ -1,4 +1,4 @@
-/* global Zotero, ZotMeasurePlugin, HUD_ID, OVERLAY_CLASS, ACTIVE_CLASS, SVG_NS, CALIB_EXTRA_COLORS, VIEWER_INPUT_EVENTS */
+/* global Zotero, ZotMeasurePlugin, HUD_ID, OVERLAY_CLASS, ACTIVE_CLASS, SVG_NS, CALIB_EXTRA_COLORS, VIEWER_INPUT_EVENTS, TOOL_HOTKEYS */
 // Page overlay SVG rendering, viewer observers, pointer/keyboard events, loupe & curve snap
 
 Object.assign(ZotMeasurePlugin, {
@@ -245,12 +245,35 @@ Object.assign(ZotMeasurePlugin, {
   },
 
   handleViewerKeyDown(session, ev) {
+    const inCursorMenu = Boolean(session.cursorMenuEl?.contains?.(ev.target));
+    if (!inCursorMenu && ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(ev.target?.tagName)) return;
+    if (session.calibPopoverEl?.contains?.(ev.target)) return;
+
+    const kLower = String(ev.key || "").toLowerCase();
+    // Alt+Shift+M opens/closes ZotMeasure mode from anywhere in the PDF reader
+    if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && kLower === "m") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.toggleRulerMode(session.reader, session.toolbarDoc, session.toolbarBtn);
+      return;
+    }
+
     if (!session.active) return;
-    if (["INPUT", "TEXTAREA", "SELECT"].includes(ev.target?.tagName)) return;
 
     if (ev.key === "Escape") {
       ev.preventDefault();
-      if (session.draft) {
+      if (session._delConfirmPlotId != null && typeof this.resetDeletePlotConfirm === "function") {
+        this.resetDeletePlotConfirm(session);
+        this.updateHUD(session, "Delete canceled");
+        return;
+      }
+      if (session.cursorMenuMode) {
+        this.closeCursorMenu(session);
+        this.updateHUD(session, "Menu closed");
+      } else if (session.hudPopoverEl) {
+        this.closeHudPopover(session);
+        this.updateHUD(session, "Menu closed");
+      } else if (session.draft) {
         const draftPage = session.draft.pageIndex;
         session.draft = null;
         this.renderPageOverlay(session, draftPage, { draftOnly: true });
@@ -272,7 +295,6 @@ Object.assign(ZotMeasurePlugin, {
       return;
     }
 
-    const kLower = String(ev.key || "").toLowerCase();
     const hasMod = ev.ctrlKey || ev.metaKey;
 
     if (hasMod && (kLower === "y" || (kLower === "z" && ev.shiftKey))) {
@@ -329,13 +351,56 @@ Object.assign(ZotMeasurePlugin, {
       return;
     }
 
+    if (ev.key === "?") {
+      ev.preventDefault();
+      this.toggleShortcutsHelpMenu(session);
+      return;
+    }
+
+    if (
+      session.cursorMenuMode &&
+      !["1", "2", "3", "4", "5", "6"].includes(kLower) &&
+      session._cursorMenuHotkeys?.has(kLower)
+    ) {
+      ev.preventDefault();
+      session._cursorMenuHotkeys.get(kLower)();
+      return;
+    }
+
+    if ((kLower === "2" || kLower === "3" || kLower === "6") && typeof this.openCursorMenuByShortcut === "function") {
+      ev.preventDefault();
+      this.closeHudPopover(session);
+      this.openCursorMenuByShortcut(session, kLower === "2" ? "calibrate" : kLower === "3" ? "measure" : "export");
+      return;
+    }
     const singleKeyActions = {
+      "4": () => {
+        this.closeAllMenus(session);
+        this.saveActivePlotToZotero(session.reader);
+      },
+      "5": () => {
+        this.closeAllMenus(session);
+        this.importPlotsFromZotero(session.reader, { showToast: true });
+      },
+      "[": () => this.cycleActivePlot(session, -1),
+      "]": () => this.cycleActivePlot(session, 1),
+      ",": () => this.cycleActiveSeries(session, -1),
+      ".": () => this.cycleActiveSeries(session, 1),
       [cfgKeys.hotkeyDisplay]: () => this.cycleDisplayMode(session.reader),
       [cfgKeys.hotkeyLoupe]: () => this.toggleLoupe(session.reader),
       [cfgKeys.hotkeyCurveSnap]: () => this.toggleCurveSnap(session.reader),
+      m: () => this.toggleHudCollapsed(session),
       r: () => this.toggleRegression(session.reader),
       g: () => this.toggleAxisGuides(session.reader)
     };
+    const mappedTool = kLower === "1"
+      ? "area"
+      : Object.keys(TOOL_HOTKEYS).find((t) => TOOL_HOTKEYS[t] === kLower) || null;
+    if (mappedTool && !(kLower === cfgKeys.hotkeyClose || kLower === cfgKeys.hotkeyDisplay || kLower === cfgKeys.hotkeyLoupe || kLower === cfgKeys.hotkeyCurveSnap)) {
+      ev.preventDefault();
+      this.selectTool(session, mappedTool);
+      return;
+    }
     const action = singleKeyActions[kLower];
     if (action) {
       ev.preventDefault();
@@ -363,9 +428,33 @@ Object.assign(ZotMeasurePlugin, {
       return;
     }
 
+    if (ev.type === "pointermove") {
+      session._lastClientX = ev.clientX;
+      session._lastClientY = ev.clientY;
+      session._lastClientTime = Date.now();
+    }
+
     const blocking = this.shouldBlockPdfTextSelection(session);
     if (!blocking) {
-      if (ev.type === "pointerdown" && ev.button === 0 && targetEl?.closest?.("[data-plot-badge-id]")) {
+      if (ev.type === "pointermove" && session.loupeActive) {
+        const lPage = targetEl?.closest?.("#viewer .page[data-page-number]") || null;
+        if (lPage) {
+          const lIdx = parseInt(lPage.getAttribute("data-page-number"), 10) - 1;
+          if (Number.isFinite(lIdx) && lIdx >= 0) {
+            const lPt = this.clientToPdfPoint(session, lIdx, lPage, ev.clientX, ev.clientY);
+            this.updateLoupe(session, lIdx, lPage, ev.clientX, ev.clientY, lPt, this.getConfig());
+          }
+        } else {
+          this.hideLoupe(session);
+        }
+      }
+      const badgeTarget = targetEl?.closest?.("[data-plot-badge-id]");
+      if (ev.button === 0 && badgeTarget && ev.type === "dblclick") {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        return;
+      }
+      if (ev.type === "pointerdown" && ev.button === 0 && badgeTarget) {
         const badgePage = targetEl.closest("#viewer .page[data-page-number]");
         const badgePageIndex = badgePage ? parseInt(badgePage.getAttribute("data-page-number"), 10) - 1 : -1;
         if (Number.isFinite(badgePageIndex) && badgePageIndex >= 0) {
@@ -659,38 +748,125 @@ Object.assign(ZotMeasurePlugin, {
       return [pt[0], pageHeight - pt[1]];
     };
 
-    const drawLabel = (sx, sy, text, bgColor, align = "middle", opacity = 1, badgePlotId = null, bounds = null) => {
+    const formatMeasurementLabelLines = (m, info) => {
+      const raw = String(info?.shortLabel || "").trim();
+      if (!raw) return [""];
+      if (m.type === "angle") return [raw];
+      if (m.type === "point") {
+        const parts = raw.split(/,\s+/);
+        if (parts.length === 2) return [parts[0], parts[1]];
+        if (parts.length >= 3) return [`${parts[0]}, ${parts[1]}`, parts.slice(2).join(", ")];
+        return [raw];
+      }
+      if (m.type === "line") {
+        if (info.distanceStr) {
+          const line2Parts = [];
+          if (config.showDeltaXY !== false && (info.dxStr || info.dyStr)) {
+            line2Parts.push(`Δ(${info.dxStr}, ${info.dyStr})`);
+          }
+          if (config.showAngle !== false && info.angleStr) {
+            line2Parts.push(info.angleStr);
+          }
+          return line2Parts.length ? [`#${m.id} ${info.distanceStr}`, line2Parts.join(" ")] : [`#${m.id} ${info.distanceStr}`];
+        }
+      }
+      if (m.type === "polyline" && info.areaStr) {
+        const isClosed = this.isPolylineClosed(m);
+        const lenLbl = info.distanceStr ? `${isClosed ? "P=" : "L="}${info.distanceStr}` : "";
+        const areaLbl = `${isClosed ? "A=" : "AUC="}${info.areaStr}`;
+        return lenLbl ? [`#${m.id} ${lenLbl}`, areaLbl] : [`#${m.id} ${areaLbl}`];
+      }
+      if (m.type === "circle" && info.areaStr) {
+        const rPart = info.distanceStr ? info.distanceStr.split(",")[0].trim() : "";
+        return rPart ? [`#${m.id} ${rPart}`, `A=${info.areaStr}`] : [`#${m.id} A=${info.areaStr}`];
+      }
+      if (raw.length > 18) {
+        if (raw.includes(" | ")) {
+          const parts = raw.split(" | ");
+          const mid = Math.ceil(parts.length / 2);
+          return [parts.slice(0, mid).join(" | "), parts.slice(mid).join(" | ")];
+        }
+        if (raw.includes(", ")) {
+          const parts = raw.split(", ");
+          const mid = Math.ceil(parts.length / 2);
+          return [parts.slice(0, mid).join(", "), parts.slice(mid).join(", ")];
+        }
+      }
+      return [raw];
+    };
+
+    const drawLabel = (sx, sy, textOrLines, bgColor, align = "middle", opacity = 1, badgePlotId = null, bounds = null, placedRects = null) => {
+      const isBadge = badgePlotId != null;
+      const lines = Array.isArray(textOrLines)
+        ? textOrLines.map((l) => String(l ?? "")).filter(Boolean)
+        : String(textOrLines ?? "").split("\n");
+      if (!lines.length) lines.push("");
       const g = svgEl("g", {
         opacity: opacity < 1 ? opacity : null,
-        "data-plot-badge-id": badgePlotId != null ? badgePlotId : null
+        "data-plot-badge-id": isBadge ? badgePlotId : null
       });
-      if (badgePlotId != null) {
+      if (isBadge) {
         g.style.cursor = "pointer";
         g.style.pointerEvents = "auto";
+        const titleEl = svgEl("title", {}, g);
+        titleEl.textContent = "Click to select; double-click to rename";
       }
-      const padX = 4 * inv, padY = 2.5 * inv;
-      const estW = Math.max(24 * inv, text.length * fontSize * 0.58 + padX * 2);
-      const estH = fontSize + padY * 2;
+      const lblFont = (isBadge ? 9.5 : 8.5) * inv;
+      const lineH = lblFont * 1.18;
+      const padX = (isBadge ? 3.5 : 2.8) * inv;
+      const padY = (isBadge ? 2.0 : 1.5) * inv;
+      const maxLen = Math.max(...lines.map((l) => l.length));
+      const estW = Math.max(20 * inv, maxLen * lblFont * 0.58 + padX * 2);
+      const estH = lines.length * lineH + padY * 2;
       let rx = align === "start" ? sx : sx - estW / 2;
-      let ry = sy - estH - 4 * inv;
+      let ry = sy - estH - 3 * inv;
+      const clampToBounds = (x, y) => {
+        if (!bounds) return [x, y];
+        const margin = 2 * inv;
+        const maxRx = Math.max(bounds.bx + margin, bounds.bx + bounds.bw - estW - margin);
+        const maxRy = Math.max(bounds.by + margin, bounds.by + bounds.bh - estH - margin);
+        return [
+          Math.max(bounds.bx + margin, Math.min(maxRx, x)),
+          Math.max(bounds.by + margin, Math.min(maxRy, y))
+        ];
+      };
       if (bounds) {
         const margin = 2 * inv;
-        if (ry < bounds.by + margin) ry = sy + rDot + 4 * inv;
-        if (bounds.bw > estW + margin * 2) {
-          rx = Math.max(bounds.bx + margin, Math.min(bounds.bx + bounds.bw - estW - margin, rx));
+        if (ry < bounds.by + margin) ry = sy + rDot + 3 * inv;
+        [rx, ry] = clampToBounds(rx, ry);
+      }
+      if (placedRects && !isBadge) {
+        const gap = 2 * inv;
+        const overlaps = (x, y) =>
+          placedRects.some((r) => !(x + estW + gap <= r.x || r.x + r.w + gap <= x || y + estH + gap <= r.y || r.y + r.h + gap <= y));
+        if (overlaps(rx, ry)) {
+          const step = estH + gap;
+          for (const mult of [-1, 1, -2, 2, -3, 3]) {
+            const [tx, ty] = clampToBounds(rx, ry + mult * step);
+            if (!overlaps(tx, ty)) {
+              rx = tx;
+              ry = ty;
+              break;
+            }
+          }
         }
+        placedRects.push({ x: rx, y: ry, w: estW, h: estH });
       }
       const tx = align === "start" ? rx + padX : rx + estW / 2;
       svgEl("rect", {
-        x: rx, y: ry, width: estW, height: estH, rx: 3 * inv,
-        fill: "rgba(18, 22, 29, 0.90)", stroke: bgColor, "stroke-width": 0.9 * inv
+        x: rx, y: ry, width: estW, height: estH, rx: 2.5 * inv,
+        fill: isBadge ? "rgba(18, 22, 29, 0.84)" : "rgba(18, 22, 29, 0.74)",
+        stroke: bgColor, "stroke-width": 0.7 * inv
       }, g);
       const t = svgEl("text", {
-        x: tx, y: ry + estH - padY - 1.5 * inv,
-        "text-anchor": align, fill: "#f8fafc", "font-size": fontSize,
+        x: tx, y: ry + padY + lblFont * 0.92,
+        "text-anchor": align, fill: "#f8fafc", "font-size": lblFont,
         "font-family": "ui-monospace, SFMono-Regular, monospace"
       }, g);
-      t.textContent = text;
+      for (let i = 0; i < lines.length; i++) {
+        const tsp = svgEl("tspan", { x: tx, dy: i === 0 ? 0 : lineH }, t);
+        tsp.textContent = lines[i];
+      }
     };
 
     const drawDot = (sx, sy, color, opacity = 1) =>
@@ -760,7 +936,8 @@ Object.assign(ZotMeasurePlugin, {
 
       svgEl("rect", {
         x: bx, y: by, width: bw, height: bh, fill: "none", stroke: borderColor,
-        "stroke-width": (isActivePlot ? 1.8 : 1.2) * inv,
+        "stroke-width": (isActivePlot ? 1.15 : 0.9) * inv,
+        "stroke-opacity": isActivePlot ? 0.48 : 0.30,
         "stroke-dasharray": !isActivePlot ? `${6 * inv},${4 * inv}` : null
       });
 
@@ -783,13 +960,13 @@ Object.assign(ZotMeasurePlugin, {
           if (!cObj) continue;
           const sPts = drawPolylineShape([cObj.p1, cObj.p2], col, true, opacity);
           if (showLabels) {
-            drawLabel((sPts[0][0] + sPts[1][0]) / 2, (sPts[0][1] + sPts[1][1]) / 2, fmt(cObj), col, "middle", opacity);
+            drawLabel((sPts[0][0] + sPts[1][0]) / 2, (sPts[0][1] + sPts[1][1]) / 2, fmt(cObj), col, "middle", opacity, null, bounds);
           }
         }
         if (cal.homography?.srcPts?.length === 4) {
           const pts = [...cal.homography.srcPts, cal.homography.srcPts[0]];
           const sPts = drawPolylineShape(pts, CALIB_EXTRA_COLORS.homography, true, opacity);
-          if (showLabels) drawLabel(sPts[0][0], sPts[0][1] - 4 * inv, "4-Pt Warp", CALIB_EXTRA_COLORS.homography, "start", opacity);
+          if (showLabels) drawLabel(sPts[0][0], sPts[0][1] - 4 * inv, "4-Pt Warp", CALIB_EXTRA_COLORS.homography, "start", opacity, null, bounds);
         }
         if (cal.polar?.center && cal.polar?.refPt) {
           const sc = toSvg(cal.polar.center), srPt = toSvg(cal.polar.refPt);
@@ -801,14 +978,14 @@ Object.assign(ZotMeasurePlugin, {
           });
           drawPolylineShape([cal.polar.center, cal.polar.refPt], CALIB_EXTRA_COLORS.polar, true, opacity);
           if (showLabels) {
-            drawLabel(srPt[0], srPt[1], `Polar r=${cal.polar.rMax}${cal.polar.unit ? " " + cal.polar.unit : ""}`, CALIB_EXTRA_COLORS.polar, "middle", opacity);
+            drawLabel(srPt[0], srPt[1], `Polar r=${cal.polar.rMax}${cal.polar.unit ? " " + cal.polar.unit : ""}`, CALIB_EXTRA_COLORS.polar, "middle", opacity, null, bounds);
           }
         }
         if (cal.ternary?.vertices?.length === 3) {
           const v = cal.ternary.vertices;
           const sPts = drawPolylineShape([v[0], v[1], v[2], v[0]], CALIB_EXTRA_COLORS.ternary, true, opacity);
           if (showLabels) {
-            ["A", "B", "C"].forEach((lbl, idx) => drawLabel(sPts[idx][0], sPts[idx][1], lbl, CALIB_EXTRA_COLORS.ternary, "middle", opacity));
+            ["A", "B", "C"].forEach((lbl, idx) => drawLabel(sPts[idx][0], sPts[idx][1], lbl, CALIB_EXTRA_COLORS.ternary, "middle", opacity, null, bounds));
           }
         }
       }
@@ -817,10 +994,12 @@ Object.assign(ZotMeasurePlugin, {
       const hasMultiSeries = Array.isArray(plot.series) && plot.series.length > 1;
       const defaultSid = plot.series?.[0]?.id || 1;
       const activeSid = Number(plot.activeSeriesId) || defaultSid;
+      const placedLabelRects = [];
 
       for (const m of plot.measurements) {
         const info = this.computeMeasurementInfo(m, cal, config, plot);
         const showThisLabel = showLabels || (isSmartMode && m === lastMeas);
+        const labelLines = showThisLabel ? formatMeasurementLabelLines(m, info) : null;
         if (m.type === "point") {
           const isActiveSeries = !hasMultiSeries || (Number(m.seriesId) || defaultSid) === activeSid;
           const mOpacity = isActiveSeries ? opacity : opacity * 0.42;
@@ -835,7 +1014,7 @@ Object.assign(ZotMeasurePlugin, {
           }
           drawDot(sx, sy, ptColor, mOpacity);
           if (showThisLabel) {
-            drawLabel(sx, sy, info.shortLabel, ptColor, "middle", mOpacity, null, bounds);
+            drawLabel(sx, sy, labelLines, ptColor, "middle", mOpacity, null, bounds, placedLabelRects);
           } else if (isSmartMode && isActiveSeries) {
             const idxText = svgEl("text", {
               x: sx + rDot * 1.3, y: sy - rDot * 0.9,
@@ -849,7 +1028,7 @@ Object.assign(ZotMeasurePlugin, {
         } else if (m.type === "angle" && m.points.length >= 3) {
           const sPts = drawPolylineShape(m.points, config.lineColor, false, opacity, false);
           drawAngleArc(sPts[0], sPts[1], sPts[2], CALIB_EXTRA_COLORS.y2Axis, opacity);
-          if (showThisLabel) drawLabel(sPts[1][0], sPts[1][1] - 8 * inv, info.shortLabel, CALIB_EXTRA_COLORS.y2Axis, "middle", opacity, null, bounds);
+          if (showThisLabel) drawLabel(sPts[1][0], sPts[1][1] - 8 * inv, labelLines, CALIB_EXTRA_COLORS.y2Axis, "middle", opacity, null, bounds, placedLabelRects);
         } else if (m.type === "circle" && m.points.length >= 3) {
           const sPts = m.points.map(toSvg);
           for (const sp of sPts) drawDot(sp[0], sp[1], config.lineColor, opacity);
@@ -861,7 +1040,7 @@ Object.assign(ZotMeasurePlugin, {
               stroke: config.lineColor, "stroke-width": strokeW, opacity: opacity < 1 ? opacity : null
             });
             drawDot(sc[0], sc[1], CALIB_EXTRA_COLORS.y2Axis, opacity);
-            if (showThisLabel) drawLabel(sc[0], sc[1] - 6 * inv, info.shortLabel, config.lineColor, "middle", opacity, null, bounds);
+            if (showThisLabel) drawLabel(sc[0], sc[1] - 6 * inv, labelLines, config.lineColor, "middle", opacity, null, bounds, placedLabelRects);
           }
         } else {
           const isClosed = this.isPolylineClosed(m);
@@ -873,7 +1052,7 @@ Object.assign(ZotMeasurePlugin, {
             const [lx, ly] = isClosed && sPts.length >= 3
               ? this.getPolygonCentroid(sPts)
               : [(sPts[mid][0] + sPts[prev][0]) / 2, (sPts[mid][1] + sPts[prev][1]) / 2];
-            drawLabel(lx, ly, info.shortLabel, config.lineColor, "middle", opacity, null, bounds);
+            drawLabel(lx, ly, labelLines, config.lineColor, "middle", opacity, null, bounds, placedLabelRects);
           }
         }
       }

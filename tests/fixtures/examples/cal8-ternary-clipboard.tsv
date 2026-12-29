@@ -1,0 +1,18 @@
+ID	Series	Type	A	B	C	Distance (pt)	TotalDistance (pt)	Area_AUC (pt²)	DeltaX	DeltaY	AngleDeg	AngleRad
+1	Alloy	point	85.185	7.407	7.407							
+2	Alloy	point	72.222	7.639	20.139							
+3	start	line	51.852	38.918	9.23							
+3	end	line	60.185	12.876	26.939	58.822			56	18	17.82	0.311
+4	v1	polyline	49.074	15.307	35.619							
+4	v2	polyline	41.667	9.635	48.698	28.844					158.39	2.7643
+4	v3	polyline	29.63	8.623	61.748	31.623	60.467	4662	42	-42		
+5	v1	polyline (closed)	6.481	82.697	10.822	50.478					56.31	0.9828
+5	v2	polyline (closed)	6.481	64.728	28.791	46					66.8	1.1659
+5	v3	polyline (closed)	25.926	62.037	12.037	45.695	142.172	966			56.89	0.9929
+6	P1	angle	7.407	35.359	57.234							
+6	vertex	angle	7.407	54.109	38.484						59.42	1.0371
+6	P2	angle	27.778	33.767	38.455							
+7	center	circle	14.815	14.468	70.718	20	125.664	1256.637				
+7	p1	circle	24.074	9.838	66.088							
+7	p2	circle	14.815	6.655	78.53							
+7	p3	circle	14.815	22.28	62.905							

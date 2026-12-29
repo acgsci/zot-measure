@@ -1,0 +1,17 @@
+﻿Plot,Page,Series,PointID,YAxis,X,Y,XUnit,YUnit,PolarR,PolarTheta,PolarThetaUnit,TernA,TernB,TernC
+Cal 1 - Scale Bar,1,Nuclei,1,y1,40,200,pt,pt,,,,,,
+Cal 1 - Scale Bar,1,Membrane,2,y1,82,172,pt,pt,,,,,,
+Cal 2 - Linear XY,2,Control,1,y1,1,60,s,V,,,,,,
+Cal 2 - Linear XY,2,Control,2,y1,2,80,s,V,,,,,,
+Cal 3 - Log10 XY,3,Bode_Mag,1,y1,1.585,99.118,Hz,mV,,,,,,
+Cal 3 - Log10 XY,3,Bode_Mag,2,y1,3.162,279.353,Hz,mV,,,,,,
+Cal 4 - Natural Log (ln) XY,4,Decay,1,y1,1.263,11.95,s,kPa,,,,,,
+Cal 4 - Natural Log (ln) XY,4,Decay,2,y1,1.631,6.712,s,kPa,,,,,,
+Cal 5 - Dual-Y Axes,5,Voltage,1,y1,1.167,3.558,s,V,,,,,,
+Cal 5 - Dual-Y Axes,5,Current,2,y2,2.5,413.462,s,mA,,,,,,
+Cal 6 - 4-Pt Homography,6,Warped,1,y1,1.71,68.093,s,mV,,,,,,
+Cal 6 - 4-Pt Homography,6,Warped,2,y1,2.78,82.488,s,mV,,,,,,
+Cal 7 - Polar,7,Beam_Pattern,1,y1,,,m,deg,7.66,45,deg,,,
+Cal 7 - Polar,7,Beam_Pattern,2,y1,,,m,deg,8.437,20.22,deg,,,
+Cal 8 - Ternary,8,Alloy,1,y1,,,,,,,,85.185,7.407,7.407
+Cal 8 - Ternary,8,Alloy,2,y1,,,,,,,,72.222,7.639,20.139

@@ -26,10 +26,13 @@
     curveSnapEnabled:  { def: false, type: "bool" },
     curveSnapRadiusPx: { def: 8, type: "int", min: 2, max: 25 },
     aucBaseline:       { def: 0, type: "float" },
-    hotkeyClose:       { def: "c", type: "key" },
+    hotkeyClose:       { def: "e", type: "key" },
     hotkeyDisplay:     { def: "h", type: "key" },
-    hotkeyLoupe:       { def: "l", type: "key" },
-    hotkeyCurveSnap:   { def: "s", type: "key" }
+    hotkeyLoupe:       { def: "z", type: "key" },
+    hotkeyCurveSnap:   { def: "f", type: "key" },
+    hudCollapsed:      { def: true, type: "bool" },
+    hudLeft:           { def: "", type: "str" },
+    hudTop:            { def: "", type: "str" }
   };
 
   function getPrefDefaults() {

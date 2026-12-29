@@ -1,0 +1,1455 @@
+{
+  "format": "zot-measure-export-fixture",
+  "schemaVersion": 1,
+  "description": "Non-overlapping layout fixture covering all 8 calibration configurations x all 6 measurement types (point, line, open polyline, closed polyline, angle, circle) on 360x260 pt plot canvases so every shape is visually distinct.",
+  "config": {
+    "decimalPlaces": 3,
+    "showDeltaXY": true,
+    "showAngle": true,
+    "showPdfPoints": false,
+    "aucBaseline": 0,
+    "lineColor": "#2ea8e5",
+    "saveColor": "#2ea8e5",
+    "lineWidth": 2,
+    "annotationTag": "zot-measurement",
+    "commentFormat": "csv"
+  },
+  "plots": [
+    {
+      "id": 1,
+      "label": "Cal 1 - Scale Bar",
+      "note": "Known 100 um bar over 200 pt (0.5 um/pt)",
+      "pageIndex": 0,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "scaleBar": {
+          "p1": [
+            80,
+            18
+          ],
+          "p2": [
+            280,
+            18
+          ],
+          "knownLength": 100,
+          "unit": "um",
+          "unitsPerPt": 0.5
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Nuclei",
+          "color": "#2ea8e5"
+        },
+        {
+          "id": 2,
+          "name": "Membrane",
+          "color": "#2e9e4f"
+        }
+      ],
+      "activeSeriesId": 1,
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 0,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              40,
+              200
+            ]
+          ]
+        },
+        {
+          "id": 2,
+          "pageIndex": 0,
+          "type": "point",
+          "seriesId": 2,
+          "yAxis": "y1",
+          "points": [
+            [
+              82,
+              172
+            ]
+          ]
+        },
+        {
+          "id": 3,
+          "pageIndex": 0,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              135,
+              160
+            ],
+            [
+              220,
+              220
+            ]
+          ]
+        },
+        {
+          "id": 4,
+          "pageIndex": 0,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              255,
+              160
+            ],
+            [
+              295,
+              225
+            ],
+            [
+              335,
+              180
+            ]
+          ]
+        },
+        {
+          "id": 5,
+          "pageIndex": 0,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              28,
+              52
+            ],
+            [
+              108,
+              52
+            ],
+            [
+              108,
+              112
+            ],
+            [
+              28,
+              112
+            ]
+          ]
+        },
+        {
+          "id": 6,
+          "pageIndex": 0,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              220,
+              58
+            ],
+            [
+              148,
+              58
+            ],
+            [
+              190,
+              118
+            ]
+          ]
+        },
+        {
+          "id": 7,
+          "pageIndex": 0,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              295,
+              118
+            ],
+            [
+              325,
+              88
+            ],
+            [
+              265,
+              88
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "label": "Cal 2 - Linear XY",
+      "note": "X: 0..10 s, Y: 0..100 V (linear axes)",
+      "pageIndex": 1,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "xAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            360,
+            0
+          ],
+          "v1": 0,
+          "v2": 10,
+          "unit": "s",
+          "mode": "linear"
+        },
+        "yAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            0,
+            260
+          ],
+          "v1": 0,
+          "v2": 100,
+          "unit": "V",
+          "mode": "linear"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Control",
+          "color": "#2ea8e5"
+        }
+      ],
+      "activeSeriesId": 1,
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 1,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              36,
+              156
+            ]
+          ]
+        },
+        {
+          "id": 2,
+          "pageIndex": 1,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              72,
+              208
+            ]
+          ]
+        },
+        {
+          "id": 3,
+          "pageIndex": 1,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              128,
+              152
+            ],
+            [
+              220,
+              224
+            ]
+          ]
+        },
+        {
+          "id": 4,
+          "pageIndex": 1,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              252,
+              160
+            ],
+            [
+              292,
+              222
+            ],
+            [
+              336,
+              178
+            ]
+          ]
+        },
+        {
+          "id": 5,
+          "pageIndex": 1,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              28,
+              36
+            ],
+            [
+              108,
+              36
+            ],
+            [
+              108,
+              96
+            ]
+          ]
+        },
+        {
+          "id": 6,
+          "pageIndex": 1,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              148,
+              42
+            ],
+            [
+              148,
+              112
+            ]
+          ]
+        },
+        {
+          "id": 7,
+          "pageIndex": 1,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              295,
+              108
+            ],
+            [
+              325,
+              78
+            ],
+            [
+              265,
+              78
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "label": "Cal 3 - Log10 XY",
+      "note": "X: 1..100 Hz (log10), Y: 1..1000 mV (log10)",
+      "pageIndex": 2,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "xAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            360,
+            0
+          ],
+          "v1": 1,
+          "v2": 100,
+          "unit": "Hz",
+          "mode": "log"
+        },
+        "yAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            0,
+            260
+          ],
+          "v1": 1,
+          "v2": 1000,
+          "unit": "mV",
+          "mode": "log"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Bode_Mag",
+          "color": "#a855f7"
+        }
+      ],
+      "activeSeriesId": 1,
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 2,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              36,
+              173
+            ]
+          ]
+        },
+        {
+          "id": 2,
+          "pageIndex": 2,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              90,
+              212
+            ]
+          ]
+        },
+        {
+          "id": 3,
+          "pageIndex": 2,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              132,
+              160
+            ],
+            [
+              222,
+              224
+            ]
+          ]
+        },
+        {
+          "id": 4,
+          "pageIndex": 2,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              252,
+              165
+            ],
+            [
+              292,
+              220
+            ],
+            [
+              336,
+              190
+            ]
+          ]
+        },
+        {
+          "id": 5,
+          "pageIndex": 2,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              28,
+              38
+            ],
+            [
+              108,
+              38
+            ],
+            [
+              108,
+              108
+            ],
+            [
+              28,
+              108
+            ]
+          ]
+        },
+        {
+          "id": 6,
+          "pageIndex": 2,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              148,
+              42
+            ],
+            [
+              198,
+              112
+            ]
+          ]
+        },
+        {
+          "id": 7,
+          "pageIndex": 2,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              295,
+              112
+            ],
+            [
+              327,
+              80
+            ],
+            [
+              263,
+              80
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "label": "Cal 4 - Natural Log (ln) XY",
+      "note": "X: 1..e^2 s (ln), Y: 1..e^3 kPa (ln)",
+      "pageIndex": 3,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "xAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            360,
+            0
+          ],
+          "v1": 1,
+          "v2": 7.389056,
+          "unit": "s",
+          "mode": "ln"
+        },
+        "yAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            0,
+            260
+          ],
+          "v1": 1,
+          "v2": 20.085537,
+          "unit": "kPa",
+          "mode": "ln"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Decay",
+          "color": "#06b6d4"
+        }
+      ],
+      "activeSeriesId": 1,
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 3,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              42,
+              215
+            ]
+          ]
+        },
+        {
+          "id": 2,
+          "pageIndex": 3,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              88,
+              165
+            ]
+          ]
+        },
+        {
+          "id": 3,
+          "pageIndex": 3,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              132,
+              220
+            ],
+            [
+              220,
+              155
+            ]
+          ]
+        },
+        {
+          "id": 4,
+          "pageIndex": 3,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              252,
+              220
+            ],
+            [
+              292,
+              180
+            ],
+            [
+              336,
+              158
+            ]
+          ]
+        },
+        {
+          "id": 5,
+          "pageIndex": 3,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              28,
+              38
+            ],
+            [
+              108,
+              38
+            ],
+            [
+              68,
+              108
+            ]
+          ]
+        },
+        {
+          "id": 6,
+          "pageIndex": 3,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              148,
+              42
+            ],
+            [
+              148,
+              108
+            ]
+          ]
+        },
+        {
+          "id": 7,
+          "pageIndex": 3,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              295,
+              108
+            ],
+            [
+              325,
+              78
+            ],
+            [
+              265,
+              78
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "label": "Cal 5 - Dual-Y Axes",
+      "note": "Primary Y1 (0..5 V, left) + Secondary Y2 (0..500 mA, right)",
+      "pageIndex": 4,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "xAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            360,
+            0
+          ],
+          "v1": 0,
+          "v2": 10,
+          "unit": "s",
+          "mode": "linear"
+        },
+        "yAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            0,
+            260
+          ],
+          "v1": 0,
+          "v2": 5,
+          "unit": "V",
+          "mode": "linear"
+        },
+        "y2Axis": {
+          "p1": [
+            360,
+            0
+          ],
+          "p2": [
+            360,
+            260
+          ],
+          "v1": 0,
+          "v2": 500,
+          "unit": "mA",
+          "mode": "linear"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Voltage",
+          "color": "#2ea8e5"
+        },
+        {
+          "id": 2,
+          "name": "Current",
+          "color": "#f59e0b"
+        }
+      ],
+      "activeSeriesId": 2,
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 4,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              42,
+              185
+            ]
+          ]
+        },
+        {
+          "id": 2,
+          "pageIndex": 4,
+          "type": "point",
+          "seriesId": 2,
+          "yAxis": "y2",
+          "points": [
+            [
+              90,
+              215
+            ]
+          ]
+        },
+        {
+          "id": 3,
+          "pageIndex": 4,
+          "type": "line",
+          "yAxis": "y2",
+          "points": [
+            [
+              132,
+              155
+            ],
+            [
+              220,
+              218
+            ]
+          ]
+        },
+        {
+          "id": 4,
+          "pageIndex": 4,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y2",
+          "points": [
+            [
+              252,
+              160
+            ],
+            [
+              294,
+              218
+            ],
+            [
+              336,
+              180
+            ]
+          ]
+        },
+        {
+          "id": 5,
+          "pageIndex": 4,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y2",
+          "points": [
+            [
+              28,
+              42
+            ],
+            [
+              108,
+              42
+            ],
+            [
+              108,
+              102
+            ],
+            [
+              28,
+              102
+            ]
+          ]
+        },
+        {
+          "id": 6,
+          "pageIndex": 4,
+          "type": "angle",
+          "yAxis": "y2",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              148,
+              42
+            ],
+            [
+              186,
+              110
+            ]
+          ]
+        },
+        {
+          "id": 7,
+          "pageIndex": 4,
+          "type": "circle",
+          "yAxis": "y2",
+          "points": [
+            [
+              295,
+              110
+            ],
+            [
+              325,
+              80
+            ],
+            [
+              265,
+              80
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "label": "Cal 6 - 4-Pt Homography",
+      "note": "Perspective-skewed quad -> [0,0]..[10,100] (s, mV)",
+      "pageIndex": 5,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "homography": {
+          "srcPts": [
+            [
+              18,
+              18
+            ],
+            [
+              342,
+              18
+            ],
+            [
+              298,
+              242
+            ],
+            [
+              62,
+              242
+            ]
+          ],
+          "dstPts": [
+            [
+              0,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              10,
+              100
+            ],
+            [
+              0,
+              100
+            ]
+          ],
+          "H": [
+            0.03020496,
+            -0.00593312,
+            -0.4368932,
+            0,
+            0.31823085,
+            -5.72815534,
+            0,
+            -0.00118662
+          ],
+          "xUnit": "s",
+          "yUnit": "mV"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Warped",
+          "color": "#ec4899"
+        }
+      ],
+      "activeSeriesId": 1,
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 5,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              95,
+              185
+            ]
+          ]
+        },
+        {
+          "id": 2,
+          "pageIndex": 5,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              125,
+              212
+            ]
+          ]
+        },
+        {
+          "id": 3,
+          "pageIndex": 5,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              155,
+              158
+            ],
+            [
+              218,
+              218
+            ]
+          ]
+        },
+        {
+          "id": 4,
+          "pageIndex": 5,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              235,
+              160
+            ],
+            [
+              262,
+              212
+            ],
+            [
+              286,
+              175
+            ]
+          ]
+        },
+        {
+          "id": 5,
+          "pageIndex": 5,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              56,
+              40
+            ],
+            [
+              126,
+              40
+            ],
+            [
+              116,
+              104
+            ],
+            [
+              64,
+              104
+            ]
+          ]
+        },
+        {
+          "id": 6,
+          "pageIndex": 5,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              150,
+              42
+            ],
+            [
+              186,
+              106
+            ]
+          ]
+        },
+        {
+          "id": 7,
+          "pageIndex": 5,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              272,
+              102
+            ],
+            [
+              298,
+              76
+            ],
+            [
+              246,
+              76
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "label": "Cal 7 - Polar",
+      "note": "Center (180,130), refPt (300,130), rMax=10 m, deg",
+      "pageIndex": 6,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "polar": {
+          "center": [
+            180,
+            130
+          ],
+          "refPt": [
+            300,
+            130
+          ],
+          "rMax": 10,
+          "unit": "m",
+          "angleUnit": "deg",
+          "refAngle": 0,
+          "unitsPerPt": 0.0833333333
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Beam_Pattern",
+          "color": "#06b6d4"
+        }
+      ],
+      "activeSeriesId": 1,
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 6,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              245,
+              195
+            ]
+          ]
+        },
+        {
+          "id": 2,
+          "pageIndex": 6,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              275,
+              165
+            ]
+          ]
+        },
+        {
+          "id": 3,
+          "pageIndex": 6,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              180,
+              130
+            ],
+            [
+              288,
+              130
+            ]
+          ]
+        },
+        {
+          "id": 4,
+          "pageIndex": 6,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              165,
+              225
+            ],
+            [
+              115,
+              200
+            ],
+            [
+              92,
+              155
+            ]
+          ]
+        },
+        {
+          "id": 5,
+          "pageIndex": 6,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              78,
+              95
+            ],
+            [
+              125,
+              112
+            ],
+            [
+              118,
+              52
+            ]
+          ]
+        },
+        {
+          "id": 6,
+          "pageIndex": 6,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              240,
+              42
+            ],
+            [
+              188,
+              42
+            ],
+            [
+              220,
+              88
+            ]
+          ]
+        },
+        {
+          "id": 7,
+          "pageIndex": 6,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              262,
+              102
+            ],
+            [
+              286,
+              78
+            ],
+            [
+              238,
+              78
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "label": "Cal 8 - Ternary",
+      "note": "Equilateral triangle A(180,238), B(52,22), C(308,22), sum=100",
+      "pageIndex": 7,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "ternary": {
+          "vertices": [
+            [
+              180,
+              238
+            ],
+            [
+              52,
+              22
+            ],
+            [
+              308,
+              22
+            ]
+          ],
+          "labels": [
+            "A",
+            "B",
+            "C"
+          ],
+          "scale": 100
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Alloy",
+          "color": "#84cc16"
+        }
+      ],
+      "activeSeriesId": 1,
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 7,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              180,
+              206
+            ]
+          ]
+        },
+        {
+          "id": 2,
+          "pageIndex": 7,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              196,
+              178
+            ]
+          ]
+        },
+        {
+          "id": 3,
+          "pageIndex": 7,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              142,
+              134
+            ],
+            [
+              198,
+              152
+            ]
+          ]
+        },
+        {
+          "id": 4,
+          "pageIndex": 7,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              206,
+              128
+            ],
+            [
+              230,
+              112
+            ],
+            [
+              248,
+              86
+            ]
+          ]
+        },
+        {
+          "id": 5,
+          "pageIndex": 7,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              88,
+              36
+            ],
+            [
+              134,
+              36
+            ],
+            [
+              116,
+              78
+            ]
+          ]
+        },
+        {
+          "id": 6,
+          "pageIndex": 7,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              208,
+              38
+            ],
+            [
+              160,
+              38
+            ],
+            [
+              186,
+              82
+            ]
+          ]
+        },
+        {
+          "id": 7,
+          "pageIndex": 7,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              252,
+              74
+            ],
+            [
+              272,
+              54
+            ],
+            [
+              232,
+              54
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

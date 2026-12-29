@@ -1,5 +1,5 @@
-/* global Zotero, ZotMeasurePlugin, PLUGIN_ID, PLUGIN_VERSION, BUTTON_GROUP_ID, BUTTON_ID, MENU_BTN_ID, POPUP_ID, HUD_ID, OVERLAY_CLASS, STYLE_ID, ACTIVE_CLASS, SVG_NS, TOOL_LABELS, SERIES_COLORS */
-// Toolbar UI, floating HUD, popovers, selectors, plot/series actions & undo/redo
+/* global Zotero, ZotMeasurePlugin, PLUGIN_ID, PLUGIN_VERSION, BUTTON_GROUP_ID, BUTTON_ID, MENU_BTN_ID, POPUP_ID, HUD_ID, OVERLAY_CLASS, STYLE_ID, ACTIVE_CLASS, SVG_NS, TOOL_LABELS, TOOL_HOTKEYS, TOOL_SHORT_LABELS, SERIES_COLORS */
+// Toolbar UI, floating HUD, unified menus, dialogs & selectors
 
 Object.assign(ZotMeasurePlugin, {
   removeUIFromReader(reader) {
@@ -37,7 +37,7 @@ Object.assign(ZotMeasurePlugin, {
     button.id = BUTTON_ID;
     button.className = "toolbar-button";
     button.title =
-      "ZotMeasure (Click to toggle interactive measurer; right-click or use ▾ for options)";
+      "ZotMeasure (Alt+Shift+M to toggle; right-click or use ▾ for options)";
     button.setAttribute("aria-label", "ZotMeasure");
 
     const svg = doc.createElementNS(SVG_NS, "svg");
@@ -103,6 +103,23 @@ Object.assign(ZotMeasurePlugin, {
 
     group.appendChild(button);
     group.appendChild(menuBtn);
+
+    // Global reader shortcut: Alt+Shift+M opens/closes ZotMeasure mode even before first click
+    if (!doc._zmShortcutHandler) {
+      const onShortcut = (ev) => {
+        if (!ev.altKey || !ev.shiftKey || ev.ctrlKey || ev.metaKey) return;
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(ev.target?.tagName)) return;
+        if (String(ev.key || "").toLowerCase() !== "m") return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        Promise.resolve(this.toggleRulerMode(reader, doc, button)).catch((err) => {
+          this.showToast(`ZotMeasure error: ${err?.message || err}`, 5000);
+        });
+      };
+      doc._zmShortcutHandler = onShortcut;
+      doc.addEventListener("keydown", onShortcut, true);
+      if (this.toolbarShortcutListeners) this.toolbarShortcutListeners.set(doc, onShortcut);
+    }
 
     this.injectedElements.add(group);
     append(group);
@@ -183,57 +200,23 @@ Object.assign(ZotMeasurePlugin, {
     const tool = (t) => () => this.activateTool(reader, doc, mainBtn, t);
 
     const menuEntries = [
-      [isActive ? "Stop ZotMeasure Mode" : "Start ZotMeasure Mode", () => this.toggleRulerMode(reader, doc, mainBtn)],
+      [isActive ? "Stop ZotMeasure Mode (Alt+Shift+M)" : "Start ZotMeasure Mode (Alt+Shift+M)", () => this.toggleRulerMode(reader, doc, mainBtn)],
+      ...(isActive ? [[session.hudCollapsed ? "Expand HUD Toolbar (M)" : "Collapse HUD Toolbar (M)", () => this.toggleHudCollapsed(session)]] : []),
       "---",
-      ["1. Select New Plot Area (Box)", tool("area")],
-      ["2a. Calibrate Scale Bar (Active Plot)", tool("scale")],
-      ["2b. Calibrate X-Axis (Linear / Log10 / ln)", tool("calibX")],
-      ["2c. Calibrate Y-Axis (Linear / Log10 / ln)", tool("calibY")],
-      ["3a. Draw & Measure Line (2 pts)", tool("line")],
-      ["3b. Draw & Measure Polyline / Path", tool("polyline")],
-      ["3c. Pick Plot Coordinates (Point)", tool("point")],
-      ["3d. Measure 3-Point Angle (Protractor)", tool("angle")],
-      ["3e. Fit 3-Point Circle (r, d, C, Area)", tool("circle")],
-      ["3f. Select / Edit / Drag Vertices", tool("select")],
+      ["+ New Plot Area", tool("area")],
+      [activePlot ? `Save ${activePlot.label}` : "Save Active Plot", () => this.saveActivePlotToZotero(reader)],
+      ["Save All Unsaved Plots", () => this.saveAllPlotsToZotero(reader)],
+      ["Import Saved Plots", () => this.importPlotsFromZotero(reader, { showToast: true })],
+      ["Prune Deleted Plots", () => this.pruneOrphanedPlotsInStoreNote(reader)],
       "---",
-      ["Advanced Cal: Secondary Y2-Axis", tool("calibY2")],
-      ["Advanced Cal: 4-Point Homography (Skewed Plot)", tool("calibHomography")],
-      ["Advanced Cal: Polar Coordinates (r, θ)", tool("calibPolar")],
-      ["Advanced Cal: Ternary Diagram (A, B, C)", tool("calibTernary")],
-      ["Toggle Active Y-Axis Binding (Y1 / Y2)", () => this.toggleActiveYAxis(reader)],
-      ["Toggle Magnifier Loupe (L)", () => this.toggleLoupe(reader)],
-      ["Toggle Curve Contrast Snap (S)", () => this.toggleCurveSnap(reader)],
-      "---",
-      [activePlot ? `Save Active Plot (${activePlot.label}) to Zotero` : "Save Active Plot to Zotero", () => this.saveActivePlotToZotero(reader)],
-      ["Save All Unsaved Plots to Zotero", () => this.saveAllPlotsToZotero(reader)],
-      ["Import Existing Plot Comments from Zotero", () => this.importPlotsFromZotero(reader, { showToast: true })],
-      ["Prune Deleted Plots from Data Note", () => this.pruneOrphanedPlotsInStoreNote(reader)],
-      ["Rename / Add Note to Active Plot…", () => this.renameActivePlot(reader)],
-      "---",
-      ["New Point Series…", () => this.createNewPointSeries(reader)],
-      ["Rename / Recolor Active Series…", () => this.renameActiveSeries(reader)],
-      ["Clear Active Point Series", () => this.clearActiveSeriesPoints(reader)],
-      ["Delete Active Point Series", () => this.deleteActiveSeries(reader)],
-      "---",
-      ["Cycle Measurement Display: All / Marks / Off (H)", () => this.cycleDisplayMode(reader)],
-      ["Undo (Ctrl+Z)", () => this.undoLast(reader)],
-      ["Redo (Ctrl+Y)", () => this.redoLast(reader)],
-      ["Delete Selected Measurement", () => this.deleteSelectedMeasurement(reader)],
-      ["Reset Calibration (Active Plot)", () => this.resetActivePlotCalibration(reader)],
-      ["Clear Measurements (Active Plot)", () => this.clearActivePlotMeasurements(reader)],
-      ["Delete Active Plot", () => this.deleteActivePlot(reader)],
+      ["Clear Active Plot Measurements", () => this.clearActivePlotMeasurements(reader)],
+      ...(activePlot && this.hasAnyCalibration(activePlot.calibration)
+        ? [["Edit Active Plot Calibration…", () => this.openEditCalibrationMenu(session, null)]]
+        : []),
+      ["Reset Active Plot Calibration", () => this.resetActivePlotCalibration(reader)],
       ["Clear All Plots", () => this.clearAllPlots(reader)],
       "---",
-      ["Copy Active Plot as TSV (Excel/Python)", () => this.copyToClipboard(reader, "tsv")],
-      ["Copy Active Plot as Markdown Table", () => this.copyToClipboard(reader, "md")],
-      ["Copy Active Plot as LaTeX Table", () => this.copyToClipboard(reader, "latex")],
-      ["Summarize All Plots to Child Note", () => this.exportToChildNote(reader)],
-      ["Export All Plots to CSV…", () => this.exportMeasurementsFile(reader, "csv")],
-      ["Export All Plots to Markdown…", () => this.exportMeasurementsFile(reader, "md")],
-      ["Export All Plots to JSON…", () => this.exportMeasurementsFile(reader, "json")],
-      ["Export Active Plot Overlay to SVG…", () => this.exportMeasurementsFile(reader, "svg")],
-      ["Batch Export Selected Zotero Items to CSV…", () => this.exportBatchSelectedItemsCSV()],
-      "---",
+      ["Batch Export Selected Items (CSV)…", () => this.exportBatchSelectedItemsCSV()],
       ["Settings…", () => this.openSettings()]
     ];
     for (const entry of menuEntries) {
@@ -327,7 +310,7 @@ Object.assign(ZotMeasurePlugin, {
       .${ACTIVE_CLASS} #viewer .selectionLayer * {
         pointer-events: none !important;
       }
-      #${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-loupe-wrap {
+      #${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-loupe-wrap, .zm-cursor-menu {
         --zm-bg: var(--material-toolbar, rgba(248, 250, 252, 0.96));
         --zm-bg-elevated: var(--material-background, #ffffff);
         --zm-fg: var(--fill-primary, #1e293b);
@@ -344,7 +327,7 @@ Object.assign(ZotMeasurePlugin, {
         --zm-shadow: 0 6px 22px rgba(15, 23, 42, 0.18);
       }
       @media (prefers-color-scheme: dark) {
-        #${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-loupe-wrap {
+        #${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-loupe-wrap, .zm-cursor-menu {
           --zm-bg: var(--material-toolbar, rgba(20, 24, 32, 0.96));
           --zm-bg-elevated: var(--material-background, #0f172a);
           --zm-fg: var(--fill-primary, #f3f6fa);
@@ -363,20 +346,44 @@ Object.assign(ZotMeasurePlugin, {
       }
       #${HUD_ID} {
         position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
-        z-index: 99990; display: flex; flex-direction: column; gap: 5px;
+        z-index: 99990; display: flex; flex-direction: column; gap: 4px;
         width: fit-content; max-width: calc(100vw - 24px); box-sizing: border-box;
-        padding: 6px 9px; border-radius: 8px;
+        padding: 5px 7px; border-radius: 8px;
         background: var(--zm-bg); color: var(--zm-fg);
         border: 1px solid var(--zm-border);
         box-shadow: var(--zm-shadow);
         font-family: system-ui, -apple-system, sans-serif;
-        font-size: 11.5px; user-select: none;
+        font-size: 11px; user-select: none;
       }
       #${HUD_ID}.is-collapsed .zm-collapsible { display: none !important; }
       #${HUD_ID}.is-collapsed .zm-row2 { display: none !important; }
-      #${HUD_ID} .zm-compact-only { display: none; }
-      #${HUD_ID}.is-collapsed .zm-compact-only { display: inline-flex; align-items: center; }
-      #${HUD_ID} .zm-compact-readout { max-width: 260px; flex: 0 1 auto; }
+      #${HUD_ID} .zm-ctx-hidden { display: none !important; }
+      #${HUD_ID} .zm-ctx-group { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+      #${HUD_ID} .zm-btn u { text-decoration: underline; text-underline-offset: 2px; }
+      #${HUD_ID} .zm-sep-always { width: 1px; height: 15px; background: var(--zm-sep); margin: 0 1px; flex-shrink: 0; }
+      .zm-cursor-menu {
+        position: fixed; z-index: 99995; display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+        min-width: 136px; padding: 6px; border-radius: 8px;
+        background: var(--zm-bg); color: var(--zm-fg);
+        border: 1px solid var(--zm-border); box-shadow: var(--zm-shadow);
+        font-family: system-ui, -apple-system, sans-serif; font-size: 11.5px;
+        pointer-events: auto;
+      }
+      .zm-cursor-menu .zm-btn {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        border: 1px solid var(--zm-border-strong); background: var(--zm-btn-bg);
+        color: var(--zm-fg); border-radius: 4px; padding: 3.5px 8px;
+        cursor: pointer; font-size: 11.5px; line-height: 1.25; white-space: nowrap; text-align: left;
+      }
+      .zm-cursor-menu .zm-btn:hover, .zm-cursor-menu .zm-btn:focus-visible { background: var(--zm-btn-hover); outline: none; }
+      .zm-cursor-menu .zm-btn.is-active { background: #2ea8e5; border-color: #0284c7; color: #ffffff; font-weight: 600; }
+      .zm-cursor-menu .zm-btn u { text-decoration: underline; text-underline-offset: 2px; }
+      .zm-cursor-menu .zm-hotkey-badge { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; opacity: 0.7; }
+      .zm-cursor-menu .zm-btn.is-active .zm-hotkey-badge { opacity: 0.9; }
+      .zm-cursor-menu .zm-menu-sep { height: 1px; background: var(--zm-sep); margin: 2px 2px; }
+      .zm-cursor-menu .zm-menu-header { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--zm-fg-muted); padding: 4px 8px 1px; }
+      .zm-cursor-menu .zm-help-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 2px 8px; font-size: 11px; color: var(--zm-fg); white-space: nowrap; }
+      .zm-cursor-menu .zm-help-row .zm-hotkey-badge { font-weight: 600; opacity: 0.9; padding: 1px 4px; border-radius: 3px; background: var(--zm-btn-bg); border: 1px solid var(--zm-border); }
       .zm-points-pop { max-height: 240px; overflow-y: auto; min-width: 230px; }
       .zm-pt-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 1px 2px; }
       .zm-pt-row .zm-popover-item { flex: 1 1 auto; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; padding: 3px 6px; }
@@ -384,28 +391,38 @@ Object.assign(ZotMeasurePlugin, {
       .zm-pt-del:hover { background: rgba(239, 68, 68, 0.18); }
       #${HUD_ID} .zm-row1 {
         display: flex; align-items: center; gap: 4px;
-        flex-wrap: wrap; overflow: visible;
+        flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
       }
       #${HUD_ID} .zm-row2 {
-        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        display: flex; align-items: center; justify-content: flex-start; gap: 4px;
         border-top: 1px solid var(--zm-sep); padding-top: 4px; min-height: 22px;
+        flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
         width: 0; min-width: 100%; box-sizing: border-box;
       }
-      #${HUD_ID} .zm-drag {
-        cursor: grab; padding: 2px 4px; color: var(--zm-fg-muted); font-weight: 700; flex-shrink: 0;
+      #${HUD_ID} .zm-btn.is-handle {
+        cursor: grab; width: 24px; padding: 2.5px 0; text-align: center;
+        color: var(--zm-fg-muted); font-weight: 700; letter-spacing: -0.5px;
       }
+      #${HUD_ID} .zm-btn.is-help { width: 24px; padding: 2.5px 0; text-align: center; }
+      #${HUD_ID} .zm-btn.is-cal-menu { min-width: 108px; }
+      #${HUD_ID} .zm-btn.is-meas-menu { min-width: 102px; }
       #${HUD_ID} .zm-btn {
         border: 1px solid var(--zm-border-strong); background: var(--zm-btn-bg);
-        color: var(--zm-fg); border-radius: 4px; padding: 3px 6.5px;
-        cursor: pointer; font-size: 11.5px; line-height: 1.25;
+        color: var(--zm-fg); border-radius: 4px; padding: 2.5px 6px;
+        cursor: pointer; font-size: 11px; line-height: 1.25;
         white-space: nowrap; flex-shrink: 0; box-sizing: border-box; text-align: center;
       }
       #${HUD_ID} .zm-btn:hover:not(:disabled) { background: var(--zm-btn-hover); }
       #${HUD_ID} .zm-btn:disabled, #${HUD_ID} .zm-btn.is-disabled { opacity: 0.42; cursor: default; }
       #${HUD_ID} .zm-btn.is-active { background: #2ea8e5; border-color: #0284c7; color: #ffffff; font-weight: 600; }
+      #${HUD_ID} .zm-btn.is-next-step { background: rgba(46, 168, 229, 0.22); border-color: #2ea8e5; box-shadow: 0 0 0 1px rgba(46, 168, 229, 0.45); font-weight: 600; }
+      #${HUD_ID} .zm-btn.is-step-done { border-color: rgba(34, 197, 94, 0.55); }
       #${HUD_ID} .zm-btn.is-save { background: rgba(95, 178, 54, 0.22); border-color: rgba(95, 178, 54, 0.72); min-width: 74px; }
+      #${HUD_ID} .zm-btn.is-save.is-dirty { background: rgba(245, 158, 11, 0.28); border-color: rgba(245, 158, 11, 0.85); font-weight: 600; }
+      #${HUD_ID} .zm-btn.is-save.is-saved-flash { background: rgba(34, 197, 94, 0.45); border-color: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35); }
       #${HUD_ID} .zm-btn.is-danger { border-color: rgba(239, 68, 68, 0.45); color: var(--zm-danger-fg); }
       #${HUD_ID} .zm-btn.is-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.24); border-color: rgba(239, 68, 68, 0.8); color: #ffffff; }
+      #${HUD_ID} .zm-btn.is-danger.is-confirm-delete { background: #dc2626; border-color: #991b1b; color: #ffffff; font-weight: 600; }
       #${HUD_ID} .zm-btn.is-close-loop { background: rgba(34, 197, 94, 0.24); border-color: rgba(34, 197, 94, 0.85); min-width: 76px; }
       #${HUD_ID} .zm-btn.is-display { min-width: 78px; }
       #${HUD_ID} .zm-btn.is-display-marks { background: rgba(241, 152, 55, 0.26); border-color: rgba(241, 152, 55, 0.75); }
@@ -417,10 +434,10 @@ Object.assign(ZotMeasurePlugin, {
       #${HUD_ID} .zm-btn.is-yaxis { min-width: 30px; }
       #${HUD_ID} .zm-select {
         background: var(--zm-bg-elevated); color: var(--zm-fg); border: 1px solid var(--zm-border-strong);
-        border-radius: 4px; padding: 2.5px 5px; font-size: 11.5px; cursor: pointer; flex-shrink: 0;
+        border-radius: 4px; padding: 2px 4px; font-size: 11px; cursor: pointer; flex-shrink: 0;
       }
-      #${HUD_ID} .zm-select.is-plot { border-color: rgba(14, 165, 233, 0.5); width: 142px; }
-      #${HUD_ID} .zm-select.is-series { width: 112px; }
+      #${HUD_ID} .zm-select.is-plot { border-color: rgba(14, 165, 233, 0.5); width: 118px; }
+      #${HUD_ID} .zm-select.is-series { width: auto; max-width: 98px; }
       #${HUD_ID} .zm-swatch {
         display: inline-block; width: 9px; height: 9px; border-radius: 50%;
         background: #2ea8e5; border: 1px solid var(--zm-border-strong); flex-shrink: 0;
@@ -429,15 +446,17 @@ Object.assign(ZotMeasurePlugin, {
         width: 1px; height: 15px; background: var(--zm-sep); margin: 0 1px; flex-shrink: 0;
       }
       #${HUD_ID} .zm-status {
-        padding: 2px 7px; border-radius: 4px; background: var(--zm-status-bg);
-        color: var(--zm-fg-muted); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42%; flex: 0 1 auto; min-width: 0;
+        padding: 2px 6px; border-radius: 4px; background: var(--zm-status-bg);
+        color: var(--zm-fg-muted); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10.5px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; flex: 0 1 auto; min-width: 0;
       }
+      #${HUD_ID} .zm-status.is-editable { cursor: pointer; }
+      #${HUD_ID} .zm-status.is-editable:hover { background: var(--zm-btn-hover); color: var(--zm-fg); }
       #${HUD_ID} .zm-readout {
-        padding: 2px 7px; border-radius: 4px; background: var(--zm-readout-bg);
-        color: var(--zm-readout-fg); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px;
+        padding: 2px 6px; border-radius: 4px; background: var(--zm-readout-bg);
+        color: var(--zm-readout-fg); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10.5px;
         font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
-        text-overflow: ellipsis; flex: 1 1 0; text-align: right; min-width: 0;
+        text-overflow: ellipsis; flex: 1 1 0; text-align: right; min-width: 90px;
       }
       .zm-popover {
         position: fixed; z-index: 99996; min-width: 165px; padding: 4px;
@@ -527,6 +546,7 @@ Object.assign(ZotMeasurePlugin, {
       session.hudEl.style.display = "flex";
     } else {
       this.closeHudPopover(session);
+      this.closeCursorMenu(session);
       this.closeCalibrationPopover(session);
       this.hideLoupe(session);
       if (session.hudEl) session.hudEl.style.display = "none";
@@ -534,22 +554,6 @@ Object.assign(ZotMeasurePlugin, {
 
     this.syncPageOverlays(session, { forceRender: true });
     this.updateHUD(session);
-  },
-
-  cycleDisplayMode(reader) {
-    const session = this.sessions.get(reader);
-    if (!session) return;
-    const order = ["smart", "all", "marks", "off"];
-    const idx = order.indexOf(session.displayMode || "smart");
-    session.displayMode = order[(idx + 1) % order.length];
-    const modeNames = {
-      smart: "Display: Smart (latest + hover labels, #n index)",
-      all: "Display: All (markers + all labels)",
-      marks: "Display: Marks only (hover to inspect)",
-      off: "Display: Off (clean underlying plot)"
-    };
-    this.renderAllOverlays(session);
-    this.updateHUD(session, modeNames[session.displayMode]);
   },
 
   closeHudPopover(session) {
@@ -569,65 +573,16 @@ Object.assign(ZotMeasurePlugin, {
     this.syncInteractionState(session);
   },
 
-  toggleHudPopover(session, anchorEl, key, items) {
-    const doc = session.viewerDoc;
-    if (!doc) return;
-    if (session.hudPopoverEl && session.hudPopoverEl.dataset.popKey === key) {
-      this.closeHudPopover(session);
-      return;
-    }
-    this.closeHudPopover(session);
-    const pop = doc.createElement("div");
-    pop.className = "zm-popover";
-    pop.dataset.popKey = key;
-    for (const item of items) {
-      if (item === "---") {
-        const sep = doc.createElement("div");
-        sep.className = "zm-popover-sep";
-        pop.appendChild(sep);
-        continue;
-      }
-      const btn = doc.createElement("button");
-      btn.type = "button";
-      btn.className = "zm-popover-item" + (item.active ? " is-active" : "");
-      btn.textContent = item.label;
-      if (item.title) btn.title = item.title;
-      btn.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.closeHudPopover(session);
-        item.onClick();
-      });
-      pop.appendChild(btn);
-    }
-    doc.body.appendChild(pop);
-    const r = anchorEl.getBoundingClientRect();
-    const popW = pop.offsetWidth || 170;
-    const left = Math.max(8, Math.min(doc.documentElement.clientWidth - popW - 8, r.left));
-    const top = Math.min(doc.documentElement.clientHeight - (pop.offsetHeight || 180) - 8, r.bottom + 5);
-    pop.style.left = `${left}px`;
-    pop.style.top = `${Math.max(8, top)}px`;
-
-    const dismiss = (ev) => {
-      if (!pop.contains(ev.target) && ev.target !== anchorEl) {
-        this.closeHudPopover(session);
-      }
-    };
-    doc.addEventListener("pointerdown", dismiss, true);
-    session.hudPopoverEl = pop;
-    session.hudPopoverAnchor = anchorEl;
-    anchorEl?.setAttribute?.("aria-expanded", "true");
-    session.hudPopoverDismiss = dismiss;
-    this.injectedElements.add(pop);
-    this.syncInteractionState(session);
-  },
-
   ensureHUD(session) {
     if (session.hudEl && session.hudEl.isConnected) return;
 
     const doc = session.viewerDoc;
     const hud = doc.createElement("div");
     hud.id = HUD_ID;
+    if (session.hudCollapsed !== false) {
+      session.hudCollapsed = true;
+      hud.classList.add("is-collapsed");
+    }
 
     const row1 = doc.createElement("div");
     row1.className = "zm-row1";
@@ -655,31 +610,53 @@ Object.assign(ZotMeasurePlugin, {
       return s;
     };
 
-    const dragHandle = doc.createElement("span");
-    dragHandle.className = "zm-drag";
-    dragHandle.textContent = "⋮⋮";
-    dragHandle.title = "Drag HUD to reposition";
-    const toggleCollapse = () => {
-      session.hudCollapsed = !session.hudCollapsed;
-      collapseBtn.textContent = session.hudCollapsed ? "▸" : "▾";
-      hud.classList.toggle("is-collapsed", session.hudCollapsed);
-      this.closeHudPopover(session);
-      this.updateHUD(session);
-    };
-    this.makeHudDraggable(hud, dragHandle, doc, session, toggleCollapse);
-    row1.appendChild(dragHandle);
-
-    const collapseBtn = mkBtn("▾", "Collapse / Expand HUD toolbar (double-click ⋮⋮)", toggleCollapse);
-    collapseBtn.setAttribute("aria-label", "Collapse or expand ZotMeasure HUD");
+    const collapseBtn = doc.createElement("button");
+    collapseBtn.type = "button";
+    collapseBtn.className = "zm-btn is-handle";
+    collapseBtn.textContent = session.hudCollapsed ? "⋮▸" : "⋮▾";
+    collapseBtn.title = "Click to collapse/expand (M) • Drag to move • Right-click or Shift+click to recenter";
+    collapseBtn.setAttribute("aria-label", "Collapse, expand, or drag ZotMeasure toolbar");
+    collapseBtn.setAttribute("aria-expanded", String(!session.hudCollapsed));
+    const toggleCollapse = () => this.toggleHudCollapsed(session);
+    this.makeHudDraggable(hud, collapseBtn, doc, session, toggleCollapse);
     row1.appendChild(collapseBtn);
 
-    // Plot selector
+    const cfgKeys = this.getConfig();
+    const closeKey = String(cfgKeys.hotkeyClose || "e").toUpperCase();
+    const displayKey = String(cfgKeys.hotkeyDisplay || "h").toUpperCase();
+
+    const hints = {
+      select: "Select/Edit (S): Drag vertices, calibration handles, or plot corners; Arrow keys nudge; Del removes",
+      area: "Step 1 (A): Click 2 opposite corners around a plot to create a new Plot Area",
+      scale: "Step 2 (B): Click 2 points of a known length to calibrate a Scale Bar",
+      calibX: "Step 2 (X): Click 2 known ticks on the X-axis (Linear / Log10 / ln)",
+      calibY: "Step 2 (Y): Click 2 known ticks on the Y-axis (Linear / Log10 / ln)",
+      line: "Line (L): Measure distance, ΔX, ΔY, and angle (Hold Shift to snap angle)",
+      polyline: `Polyline (O): Multi-point curve/polygon; click start dot or hold ${closeKey} for area; Enter/dbl-click for open`,
+      point: "Point (P): Read calibrated point coordinates (adds to active series)",
+      angle: "Angle (N): Click 3 points (P1 → Vertex → P2) to measure interior angle",
+      circle: "Circle (C): Click 3 points along a circle to fit center, radius, circumference & area"
+    };
+
+    const mkAlwaysSep = () => {
+      const s = doc.createElement("span");
+      s.className = "zm-sep-always";
+      return s;
+    };
+
+    // Row 1 — Unified Workflow & I/O (identical order & width in collapsed & extended views)
+    const plotAreaBtn = mkBtn("Plot Area [1]", `${hints.area} (1 or A)`, () => {
+      this.selectTool(session, "area");
+    });
+    row1.appendChild(plotAreaBtn);
+
     const plotSelect = doc.createElement("select");
-    plotSelect.className = "zm-select is-plot zm-collapsible";
+    plotSelect.className = "zm-select is-plot";
     plotSelect.title = "Active Plot (calibration & measurements belong to this plot)";
     plotSelect.setAttribute("aria-label", "Active Plot");
     plotSelect.addEventListener("change", () => {
       const val = plotSelect.value;
+      if (val === "__empty__") return;
       if (val === "__new__") {
         session.tool = "area";
         session.draft = null;
@@ -692,32 +669,119 @@ Object.assign(ZotMeasurePlugin, {
       if (found) {
         session.activePlotId = found.id;
         session.draft = null;
-        if (session.tool === "area") session.tool = "line";
-        try {
-          if (session.pdfApp && session.pdfApp.page !== found.pageIndex + 1) {
-            session.pdfApp.page = found.pageIndex + 1;
-          }
-        } catch (_) {}
+        if (session.tool === "area") {
+          const nextPlot = this.getActivePlot(session);
+          session.tool = this.hasAnyCalibration(nextPlot?.calibration) ? "line" : null;
+        }
         this.renderAllOverlays(session);
         this.updateHUD(session, `Switched to ${found.label}`);
+        this.scrollToPlot(session, found);
       }
     });
     row1.appendChild(plotSelect);
 
-    const renameBtn = mkBtn("Label", "Rename active plot or add a note", () => this.renameActivePlot(session.reader), "zm-collapsible");
+    const renameBtn = mkBtn("✎", "Rename active plot or add a note", () => this.renameActivePlot(session.reader));
+    renameBtn.setAttribute("aria-label", "Rename active plot or add a note");
     row1.appendChild(renameBtn);
-    const delPlotBtn = mkBtn("Del Plot", "Delete active plot", () => this.deleteActivePlot(session.reader), "zm-collapsible is-danger");
-    row1.appendChild(delPlotBtn);
-    row1.appendChild(mkSep());
+    row1.appendChild(mkAlwaysSep());
 
-    // Series selector
+    const calBtn = mkBtn("Calibrate [2]", "Show calibration options (2)", (btn) => {
+      if (!this.getActivePlot(session)) {
+        session.tool = "area";
+        session.draft = null;
+        this.updateHUD(session, "Select a Plot Area first (click 2 corners)");
+        return;
+      }
+      this.toggleCursorMenu(session, "calibrate", btn);
+    }, "is-cal-menu");
+    calBtn.setAttribute("aria-haspopup", "menu");
+    calBtn.setAttribute("aria-expanded", "false");
+    row1.appendChild(calBtn);
+
+    const measBtn = mkBtn("Measure [3]", "Show measurement tools (3)", (btn) => {
+      if (!this.getActivePlot(session)) {
+        session.tool = "area";
+        session.draft = null;
+        this.updateHUD(session, "Select a Plot Area first (click 2 corners)");
+        return;
+      }
+      this.toggleCursorMenu(session, "measure", btn);
+    }, "is-meas-menu");
+    measBtn.setAttribute("aria-haspopup", "menu");
+    measBtn.setAttribute("aria-expanded", "false");
+    row1.appendChild(measBtn);
+
+    row1.appendChild(mkAlwaysSep());
+
+    const savePlotBtn = mkBtn("Save [4]", "Save active plot to Zotero (4)", () => this.saveActivePlotToZotero(session.reader), "is-save");
+    row1.appendChild(savePlotBtn);
+
+    const importBtn = mkBtn("Import [5]", "Import saved plots from Zotero (5)", () => this.importPlotsFromZotero(session.reader, { showToast: true }));
+    row1.appendChild(importBtn);
+
+    const exportMenuBtn = mkBtn("Export [6]", "Copy & Export Measurements: TSV, CSV, Markdown, JSON, SVG, Batch (6)", (btn) => {
+      this.toggleCursorMenu(session, "export", btn);
+    });
+    exportMenuBtn.setAttribute("aria-haspopup", "menu");
+    exportMenuBtn.setAttribute("aria-expanded", "false");
+    row1.appendChild(exportMenuBtn);
+
+    row1.appendChild(mkAlwaysSep());
+
+    const delPlotBtn = mkBtn("Delete Plot", "Click twice to delete active plot (Ctrl+Z to undo)", () => {
+      const plot = this.getActivePlot(session);
+      if (!plot) {
+        this.showToast("No active plot to delete.", 2000);
+        return;
+      }
+      if (session._delConfirmPlotId === plot.id) {
+        this.resetDeletePlotConfirm(session);
+        this.deleteActivePlot(session.reader);
+        return;
+      }
+      this.armDeletePlotConfirm(session, plot);
+    }, "is-danger");
+    row1.appendChild(delPlotBtn);
+
+    const exitBtn = mkBtn("×", "Exit ZotMeasure Mode (Alt+Shift+M, or Esc when no tool selected)", () => this.setRulerActive(session, false));
+    exitBtn.setAttribute("aria-label", "Exit ZotMeasure Mode");
+    row1.appendChild(exitBtn);
+
+    // Row 2 — Actions, View Menu, Contextual Controls & Compact Readout (extended view only)
+    const helpBtn = mkBtn("?", "Keyboard shortcuts (?)", () => this.toggleShortcutsHelpMenu(session), "is-help");
+    helpBtn.setAttribute("aria-label", "Keyboard shortcuts");
+    row2.appendChild(helpBtn);
+    row2.appendChild(mkSep());
+
+    row2.appendChild(mkBtn("Undo", "Undo (Ctrl+Z)", () => this.undoLast(session.reader)));
+    row2.appendChild(mkBtn("Redo", "Redo (Ctrl+Y)", () => this.redoLast(session.reader)));
+    row2.appendChild(mkSep());
+
+    const displayBtn = mkBtn("Show: Smart", `Cycle display: Smart → All → Marks → Off (${displayKey})`, () => this.cycleDisplayMode(session.reader), "is-display");
+    this.setBtnHotkeyLabel(doc, displayBtn, "Show: Smart", displayKey);
+    row2.appendChild(displayBtn);
+
+    const viewMenuBtn = mkBtn("View ▾", "Loupe (Z), Guides (G), Curve Snap (F), Regression (R), and reset position", (btn) => {
+      this.toggleViewMenu(session, btn);
+    });
+    viewMenuBtn.setAttribute("aria-haspopup", "menu");
+    viewMenuBtn.setAttribute("aria-expanded", "false");
+    row2.appendChild(viewMenuBtn);
+
+    // Contextual: Point Series cluster (shown when Point tool active, points exist, or >1 series)
+    const seriesGroup = doc.createElement("span");
+    seriesGroup.className = "zm-ctx-group zm-ctx-hidden";
+    const seriesSep = mkSep();
+    seriesGroup.appendChild(seriesSep);
+
     const seriesSwatch = doc.createElement("span");
-    seriesSwatch.className = "zm-swatch zm-collapsible";
-    row1.appendChild(seriesSwatch);
+    seriesSwatch.className = "zm-swatch";
+    seriesSwatch.title = "Active point series color";
+    seriesGroup.appendChild(seriesSwatch);
 
     const seriesSelect = doc.createElement("select");
-    seriesSelect.className = "zm-select is-series zm-collapsible";
-    seriesSelect.title = "Active Point Series";
+    seriesSelect.className = "zm-select is-series";
+    seriesSelect.title = "Active Point Series (click Point to add to this series)";
     seriesSelect.setAttribute("aria-label", "Active Point Series");
     seriesSelect.addEventListener("change", () => {
       const plot = this.getActivePlot(session);
@@ -738,179 +802,47 @@ Object.assign(ZotMeasurePlugin, {
         this.updateHUD(session, `Series: ${found.name} (Point tool)`);
       }
     });
-    row1.appendChild(seriesSelect);
+    seriesGroup.appendChild(seriesSelect);
 
-    const seriesEditBtn = mkBtn("✎", "Rename or recolor active point series", () => this.renameActiveSeries(session.reader), "zm-collapsible");
+    const seriesEditBtn = mkBtn("✎", "Rename or recolor active point series", () => this.renameActiveSeries(session.reader));
     seriesEditBtn.setAttribute("aria-label", "Rename or recolor active point series");
-    row1.appendChild(seriesEditBtn);
+    seriesGroup.appendChild(seriesEditBtn);
 
-    const pointsBtn = mkBtn("Pts ▾", "View or delete points in active series", (btn) => {
+    const pointsBtn = mkBtn("Pts ▾", "View, select, clear, or delete points in active series", (btn) => {
       this.openPointsPopover(session, btn);
-    }, "zm-collapsible");
+    });
     pointsBtn.setAttribute("aria-haspopup", "menu");
     pointsBtn.setAttribute("aria-expanded", "false");
     pointsBtn.setAttribute("aria-label", "Active series point list");
-    row1.appendChild(pointsBtn);
-    row1.appendChild(mkSep());
+    seriesGroup.appendChild(pointsBtn);
+    row2.appendChild(seriesGroup);
 
-    const selectTool = (key) => {
-      if (key !== "area" && !this.getActivePlot(session)) {
-        session.tool = "area";
-        session.draft = null;
-        this.updateHUD(session, "Select a Plot Area first (click 2 corners)");
-        return;
-      }
-      if (session.tool === key) {
-        session.tool = null;
-        session.draft = null;
-        session.selectedTarget = null;
-        this.renderAllOverlays(session);
-        this.updateHUD(session, `${TOOL_LABELS[key] || key} deselected`);
-        return;
-      }
-      session.tool = key;
-      session.draft = null;
-      if (key !== "select") session.selectedTarget = null;
-      this.renderAllOverlays(session);
-      this.updateHUD(session);
-    };
+    // Contextual: Y1/Y2 toggle (shown only when y2Axis is calibrated)
+    const yAxisBtn = mkBtn("Y1", "Toggle active binding between Y1 and Secondary Y2 axis", () => this.toggleActiveYAxis(session.reader), "is-yaxis zm-ctx-hidden");
+    row2.appendChild(yAxisBtn);
 
-    const toolButtons = {};
-    const hints = {
-      select: "Select/Edit: Drag vertices, calibration handles, or plot corners; Arrow keys nudge; Del removes",
-      area: "Step 1: Click 2 opposite corners around a plot to create a new Plot Area",
-      line: "Measure distance, ΔX, ΔY, and angle (Hold Shift to snap)",
-      polyline: "Multi-point curve/polygon: click start dot or hold Close hotkey for area; Enter/dbl-click for open",
-      point: "Read calibrated point coordinates (adds to active series)",
-      angle: "Click 3 points (P1 → Vertex → P2) to measure interior angle",
-      circle: "Click 3 points along a circle to fit center, radius, circumference & area"
-    };
+    // Contextual: Close Loop button (shown only during polyline draft with >=3 pts)
+    const closeLoopBtn = mkBtn(
+      "Close Loop",
+      `Close active polyline into a loop and compute area (hold ${closeKey} + click)`,
+      () => this.finishPolylineDraft(session, true),
+      "is-close-loop zm-ctx-hidden"
+    );
+    this.setBtnHotkeyLabel(doc, closeLoopBtn, "Close Loop", closeKey);
+    row2.appendChild(closeLoopBtn);
 
-    for (const key of ["select", "area"]) {
-      const btn = mkBtn(TOOL_LABELS[key], hints[key], () => selectTool(key), "zm-collapsible");
-      toolButtons[key] = btn;
-      row1.appendChild(btn);
-    }
-
-    const calibMenuBtn = mkBtn("Calibrate ▾", "Calibration tools (Scale, X, Y, Y2, 4-Pt Warp, Polar, Ternary)", (btn) => {
-      const calibKeys = [
-        ["scale", "Scale Bar (2 pts)"],
-        ["calibX", "X-Axis (2 ticks)"],
-        ["calibY", "Y-Axis (2 ticks)"],
-        ["calibY2", "Secondary Y2-Axis (2 ticks)"],
-        "---",
-        ["calibHomography", "4-Pt Perspective Warp"],
-        ["calibPolar", "Polar (Center + Ref)"],
-        ["calibTernary", "Ternary (3 Vertices)"]
-      ];
-      this.toggleHudPopover(
-        session,
-        btn,
-        "calibrate",
-        calibKeys.map((entry) =>
-          entry === "---"
-            ? "---"
-            : {
-                label: entry[1],
-                active: session.tool === entry[0],
-                onClick: () => selectTool(entry[0])
-              }
-        )
-      );
-    }, "zm-collapsible");
-    calibMenuBtn.setAttribute("aria-haspopup", "menu");
-    calibMenuBtn.setAttribute("aria-expanded", "false");
-    row1.appendChild(calibMenuBtn);
-
-    for (const key of ["line", "polyline", "point", "angle", "circle"]) {
-      const btn = mkBtn(TOOL_LABELS[key], hints[key], () => selectTool(key), "zm-collapsible");
-      toolButtons[key] = btn;
-      row1.appendChild(btn);
-    }
-
-    row1.appendChild(mkSep());
-
-    const displayBtn = mkBtn("Show: Smart", "Cycle display: Smart → All → Marks → Off [H]", () => this.cycleDisplayMode(session.reader), "zm-collapsible is-display");
-    row1.appendChild(displayBtn);
-
-    const guidesBtn = mkBtn("Axes", "Toggle Axis Projection Crosshairs [G]", () => this.toggleAxisGuides(session.reader), "zm-collapsible");
-    row1.appendChild(guidesBtn);
-
-    const loupeBtn = mkBtn("Loupe", "Toggle Magnifier Loupe [L]", () => this.toggleLoupe(session.reader), "zm-collapsible");
-    row1.appendChild(loupeBtn);
-
-    const snapBtn = mkBtn("Snap", "Toggle Curve Contrast Snapping [S]", () => this.toggleCurveSnap(session.reader), "zm-collapsible");
-    row1.appendChild(snapBtn);
-
-    const regBtn = mkBtn("Reg", "Toggle Live Regression Line & Stats [R]", () => this.toggleRegression(session.reader), "zm-collapsible");
-    row1.appendChild(regBtn);
-
-    const yAxisBtn = mkBtn("Y1", "Toggle Y1 / Secondary Y2 axis", () => this.toggleActiveYAxis(session.reader), "zm-collapsible is-yaxis");
-    row1.appendChild(yAxisBtn);
-
-    row1.appendChild(mkSep());
-
-    const compactToolBtn = mkBtn("Area ▾", "Active tool (click to switch or deselect)", (btn) => {
-      const quickKeys = ["select", "area", "line", "polyline", "point", "angle", "circle"];
-      this.toggleHudPopover(session, btn, "compact-tool", [
-        { label: "None (Zotero text select)", active: !session.tool, onClick: () => { session.tool = null; session.draft = null; session.selectedTarget = null; this.renderAllOverlays(session); this.updateHUD(session, "Tool deselected"); } },
-        "---",
-        ...quickKeys.map((k) => ({ label: TOOL_LABELS[k], active: session.tool === k, onClick: () => selectTool(k) }))
-      ]);
-    }, "zm-compact-only");
-    compactToolBtn.setAttribute("aria-haspopup", "menu");
-    compactToolBtn.setAttribute("aria-expanded", "false");
-    row1.appendChild(compactToolBtn);
-
-    const compactReadout = doc.createElement("span");
-    compactReadout.className = "zm-readout zm-compact-only zm-compact-readout";
-    compactReadout.textContent = "Click 2 corners around a plot";
-    row1.appendChild(compactReadout);
-
-    row1.appendChild(mkBtn("Undo", "Undo (Ctrl+Z)", () => this.undoLast(session.reader)));
-    row1.appendChild(mkBtn("Redo", "Redo (Ctrl+Y)", () => this.redoLast(session.reader), "zm-collapsible"));
-
-    const savePlotBtn = mkBtn("Save Plot", "Save active plot to Zotero", () => this.saveActivePlotToZotero(session.reader), "is-save");
-    row1.appendChild(savePlotBtn);
-
-    const importBtn = mkBtn("Import", "Import existing plot comments from Zotero", () => this.importPlotsFromZotero(session.reader, { showToast: true }), "zm-collapsible");
-    row1.appendChild(importBtn);
-
-    const exportMenuBtn = mkBtn("Export ▾", "Copy & Export Measurements", (btn) => {
-      this.toggleHudPopover(session, btn, "export", [
-        { label: "Copy TSV (Excel/Sheets)", onClick: () => this.copyToClipboard(session.reader, "tsv") },
-        { label: "Copy Markdown Table", onClick: () => this.copyToClipboard(session.reader, "md") },
-        { label: "Copy LaTeX Table", onClick: () => this.copyToClipboard(session.reader, "latex") },
-        "---",
-        { label: "Export CSV…", onClick: () => this.exportMeasurementsFile(session.reader, "csv") },
-        { label: "Export Markdown…", onClick: () => this.exportMeasurementsFile(session.reader, "md") },
-        { label: "Export JSON…", onClick: () => this.exportMeasurementsFile(session.reader, "json") },
-        { label: "Export Active Plot SVG…", onClick: () => this.exportMeasurementsFile(session.reader, "svg") },
-        { label: "Create Child Note", onClick: () => this.exportToChildNote(session.reader) }
-      ]);
-    }, "zm-collapsible");
-    exportMenuBtn.setAttribute("aria-haspopup", "menu");
-    exportMenuBtn.setAttribute("aria-expanded", "false");
-    row1.appendChild(exportMenuBtn);
-
-    const exitBtn = mkBtn("×", "Exit ZotMeasure Mode (Esc when no tool selected)", () => this.setRulerActive(session, false));
-    exitBtn.setAttribute("aria-label", "Exit ZotMeasure Mode");
-    row1.appendChild(exitBtn);
-
-    // Row 2: dedicated stable status & live readout bar
+    // Compact status & live readout
     const statusPill = doc.createElement("span");
     statusPill.className = "zm-status";
     statusPill.textContent = "Step 1: Select a Plot Area";
+    statusPill.addEventListener("click", (ev) => {
+      const activePlot = this.getActivePlot(session);
+      if (!activePlot || !this.hasAnyCalibration(activePlot.calibration)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.openEditCalibrationMenu(session, statusPill);
+    });
     row2.appendChild(statusPill);
-
-    const closeLoopBtn = mkBtn(
-      "Close Loop",
-      "Close active polyline into a loop and compute area (or hold Close hotkey + click)",
-      () => this.finishPolylineDraft(session, true),
-      "is-close-loop"
-    );
-    closeLoopBtn.disabled = true;
-    row2.appendChild(closeLoopBtn);
 
     const readoutPill = doc.createElement("span");
     readoutPill.className = "zm-readout";
@@ -921,57 +853,225 @@ Object.assign(ZotMeasurePlugin, {
     hud.appendChild(row2);
     doc.body.appendChild(hud);
     session.hudEl = hud;
+    session._toolHints = hints;
+    try {
+      const br = this.PREF_BRANCH || "extensions.zotMeasure.";
+      const rawLeft = Zotero.Prefs.get(br + "hudLeft", true);
+      const rawTop = Zotero.Prefs.get(br + "hudTop", true);
+      session.hudPos = this.parseSavedHudPos(rawLeft, rawTop);
+    } catch (_) {
+      session.hudPos = null;
+    }
+    this.applyHudPosition(session);
+    this.attachHudResizeHandlers(session);
     session.hudRefs = {
+      collapseBtn,
       plotSelect,
       renameBtn,
+      plotAreaBtn,
+      calBtn,
+      measBtn,
+      savePlotBtn,
+      importBtn,
+      exportMenuBtn,
       delPlotBtn,
+      displayBtn,
+      viewMenuBtn,
+      helpBtn,
+      seriesGroup,
       seriesSwatch,
       seriesSelect,
       seriesEditBtn,
       pointsBtn,
-      calibMenuBtn,
-      displayBtn,
-      guidesBtn,
-      compactToolBtn,
-      compactReadout,
-      closeLoopBtn,
-      loupeBtn,
-      snapBtn,
-      regBtn,
       yAxisBtn,
-      savePlotBtn,
-      toolButtons,
+      closeLoopBtn,
       statusPill,
       readoutPill
     };
     this.injectedElements.add(hud);
   },
 
-  makeHudDraggable(hud, handle, doc, session, onToggleCollapse = null) {
-    if (typeof onToggleCollapse === "function") {
-      handle.addEventListener("dblclick", (ev) => {
-        ev.preventDefault();
-        onToggleCollapse();
-      });
+  parseSavedHudPos(rawLeft, rawTop) {
+    const ls = String(rawLeft ?? "").trim();
+    const ts = String(rawTop ?? "").trim();
+    if (!ls || !ts) return null;
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    if (ls.startsWith("r:") && ts.startsWith("r:")) {
+      const relX = parseFloat(ls.slice(2));
+      const relY = parseFloat(ts.slice(2));
+      if (Number.isFinite(relX) && Number.isFinite(relY)) {
+        return { mode: "rel", relX: clamp01(relX), relY: clamp01(relY) };
+      }
+      return null;
     }
+    const left = parseFloat(ls);
+    const top = parseFloat(ts);
+    if (Number.isFinite(left) && Number.isFinite(top)) {
+      return { mode: "px", left, top };
+    }
+    return null;
+  },
+
+  applyHudPosition(session) {
+    const hud = session?.hudEl;
+    const doc = session?.viewerDoc;
+    if (!hud || !doc) return;
+    const margin = 4;
+    const vw = doc.documentElement.clientWidth || 1000;
+    const vh = doc.documentElement.clientHeight || 800;
+    const hudW = hud.offsetWidth || 0;
+    const hudH = hud.offsetHeight || 0;
+    const maxLeft = Math.max(margin, vw - hudW - margin);
+    const maxTop = Math.max(margin, vh - hudH - margin);
+
+    if (!session.hudPos) {
+      hud.style.left = "50%";
+      hud.style.transform = "translateX(-50%)";
+      hud.style.top = `${Math.max(margin, Math.min(maxTop, 8))}px`;
+      return;
+    }
+
+    let rawLeft;
+    let rawTop;
+    if (session.hudPos.mode === "rel") {
+      rawLeft = margin + session.hudPos.relX * Math.max(0, vw - hudW - margin * 2);
+      rawTop = margin + session.hudPos.relY * Math.max(0, vh - hudH - margin * 2);
+    } else {
+      rawLeft = Number(session.hudPos.left) || 0;
+      rawTop = Number(session.hudPos.top) || 0;
+    }
+    const left = Math.max(margin, Math.min(maxLeft, Math.round(rawLeft)));
+    const top = Math.max(margin, Math.min(maxTop, Math.round(rawTop)));
+    hud.style.transform = "none";
+    hud.style.left = `${left}px`;
+    hud.style.top = `${top}px`;
+  },
+
+  resetHudPosition(session) {
+    if (!session) return;
+    session.hudPos = null;
+    try {
+      const br = this.PREF_BRANCH || "extensions.zotMeasure.";
+      Zotero.Prefs.set(br + "hudLeft", "", true);
+      Zotero.Prefs.set(br + "hudTop", "", true);
+    } catch (_) {}
+    this.applyHudPosition(session);
+    if (session.cursorMenuEl) this.repositionOpenCursorMenu(session);
+    this.updateHUD(session, "Toolbar recentered");
+  },
+
+  attachHudResizeHandlers(session) {
+    if (session._hudResizeCleanup) {
+      try { session._hudResizeCleanup(); } catch (_) {}
+      session._hudResizeCleanup = null;
+    }
+    const doc = session?.viewerDoc;
+    const win = session?.viewerWin;
+    const hud = session?.hudEl;
+    if (!doc || !hud) return;
+
+    const onResize = () => {
+      if (!session.hudEl?.isConnected) return;
+      this.applyHudPosition(session);
+      if (session.cursorMenuEl) this.repositionOpenCursorMenu(session);
+    };
+    win?.addEventListener?.("resize", onResize);
+    win?.visualViewport?.addEventListener?.("resize", onResize);
+
+    let ro = null;
+    const RO = Zotero.getMainWindow?.()?.ResizeObserver || win?.ResizeObserver;
+    if (typeof RO === "function") {
+      try {
+        const roWin = Zotero.getMainWindow?.()?.ResizeObserver ? Zotero.getMainWindow() : win;
+        const cb = roWin === Zotero.getMainWindow?.()
+          ? onResize
+          : this.exportCallbackForObject(onResize, RO, roWin);
+        ro = new RO(cb);
+        ro.observe(doc.documentElement);
+        ro.observe(hud);
+      } catch (_) {
+        ro = null;
+      }
+    }
+
+    session._hudResizeCleanup = () => {
+      try { win?.removeEventListener?.("resize", onResize); } catch (_) {}
+      try { win?.visualViewport?.removeEventListener?.("resize", onResize); } catch (_) {}
+      try { ro?.disconnect?.(); } catch (_) {}
+    };
+  },
+
+  makeHudDraggable(hud, handle, doc, session, onToggleCollapse = null) {
+    let suppressClick = false;
+    handle.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.resetHudPosition(session);
+    });
+    handle.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      try { handle.blur(); session.viewerWin?.focus?.(); } catch (_) {}
+      if (suppressClick) {
+        suppressClick = false;
+        return;
+      }
+      if (ev.shiftKey) {
+        this.resetHudPosition(session);
+        return;
+      }
+      if (typeof onToggleCollapse === "function") onToggleCollapse();
+    });
     handle.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
       ev.preventDefault();
       const rect = hud.getBoundingClientRect();
-      const startX = ev.clientX, startY = ev.clientY;
-      const origLeft = rect.left, origTop = rect.top;
-      hud.style.transform = "none";
-      hud.style.left = `${origLeft}px`;
-      hud.style.top = `${origTop}px`;
-      handle.style.cursor = "grabbing";
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const origLeft = rect.left;
+      const origTop = rect.top;
+      let dragging = false;
+      const margin = 4;
+
       const onMove = (mev) => {
-        const nx = Math.max(4, Math.min(doc.documentElement.clientWidth - 80, origLeft + (mev.clientX - startX)));
-        const ny = Math.max(4, Math.min(doc.documentElement.clientHeight - 40, origTop + (mev.clientY - startY)));
+        const dx = mev.clientX - startX;
+        const dy = mev.clientY - startY;
+        if (!dragging) {
+          if (Math.hypot(dx, dy) < 4) return;
+          dragging = true;
+          suppressClick = true;
+          handle.style.cursor = "grabbing";
+          hud.style.transform = "none";
+        }
+        const vw = doc.documentElement.clientWidth || 1000;
+        const vh = doc.documentElement.clientHeight || 800;
+        const hudW = hud.offsetWidth || rect.width;
+        const hudH = hud.offsetHeight || rect.height;
+        const maxLeft = Math.max(margin, vw - hudW - margin);
+        const maxTop = Math.max(margin, vh - hudH - margin);
+        const nx = Math.max(margin, Math.min(maxLeft, Math.round(origLeft + dx)));
+        const ny = Math.max(margin, Math.min(maxTop, Math.round(origTop + dy)));
         hud.style.left = `${nx}px`;
         hud.style.top = `${ny}px`;
-        session.hudPos = { left: nx, top: ny };
+        if (session.cursorMenuEl) this.repositionOpenCursorMenu(session);
       };
       const onUp = () => {
         handle.style.cursor = "grab";
+        if (dragging) {
+          const r = hud.getBoundingClientRect();
+          const vw = doc.documentElement.clientWidth || 1000;
+          const vh = doc.documentElement.clientHeight || 800;
+          const travelX = Math.max(1, vw - (hud.offsetWidth || r.width) - margin * 2);
+          const travelY = Math.max(1, vh - (hud.offsetHeight || r.height) - margin * 2);
+          const relX = Math.max(0, Math.min(1, (r.left - margin) / travelX));
+          const relY = Math.max(0, Math.min(1, (r.top - margin) / travelY));
+          session.hudPos = { mode: "rel", relX, relY };
+          try {
+            const br = this.PREF_BRANCH || "extensions.zotMeasure.";
+            Zotero.Prefs.set(br + "hudLeft", `r:${relX.toFixed(4)}`, true);
+            Zotero.Prefs.set(br + "hudTop", `r:${relY.toFixed(4)}`, true);
+          } catch (_) {}
+        }
         doc.removeEventListener("pointermove", onMove, true);
         doc.removeEventListener("pointerup", onUp, true);
       };
@@ -998,13 +1098,16 @@ Object.assign(ZotMeasurePlugin, {
     const doc = session.viewerDoc;
 
     if (!session.plots.length) {
-      this.syncSelectOptions(sel, doc, "__empty__", [["__new__", "No plot yet — select area"]]);
-      sel.value = "__new__";
+      this.syncSelectOptions(sel, doc, "__empty__", [
+        ["__empty__", "undefined"],
+        ["__new__", "+ New Plot Area…"]
+      ]);
+      sel.value = "__empty__";
       return;
     }
 
     const sig = session.plots
-      .map((p) => `${p.id}${p.label}${p.pageIndex}${p.measurements.length}${p.dirty ? 1 : 0}`)
+      .map((p) => `${p.id}\u001f${p.label}\u001f${p.pageIndex}\u001f${p.measurements.length}\u001f${p.dirty ? 1 : 0}`)
       .join("\n");
     const options = [
       ...session.plots.map((p) => [
@@ -1056,7 +1159,7 @@ Object.assign(ZotMeasurePlugin, {
 
     const sig =
       `${plot.id}\n` +
-      plot.series.map((s) => `${s.id}${s.name}${ptCounts.get(s.id) || 0}`).join("\n");
+      plot.series.map((s) => `${s.id}\u001f${s.name}\u001f${ptCounts.get(s.id) || 0}`).join("\n");
     const options = [
       ...plot.series.map((s) => {
         const ptCount = ptCounts.get(s.id) || 0;
@@ -1074,15 +1177,597 @@ Object.assign(ZotMeasurePlugin, {
   setReadout(session, text) {
     if (text == null) return;
     if (session?.hudRefs?.readoutPill) session.hudRefs.readoutPill.textContent = text;
-    if (session?.hudRefs?.compactReadout) session.hudRefs.compactReadout.textContent = text;
+  },
+
+  setBtnHotkeyLabel(doc, btn, label, keyChar) {
+    if (!doc || !btn) return;
+    while (btn.firstChild) btn.removeChild(btn.firstChild);
+    const k = String(keyChar || "").trim();
+    if (!k) {
+      btn.textContent = label;
+      return;
+    }
+    const idx = label.toLowerCase().indexOf(k.toLowerCase());
+    if (idx === -1) {
+      btn.textContent = `${label} [${k.toUpperCase()}]`;
+      return;
+    }
+    if (idx > 0) btn.appendChild(doc.createTextNode(label.slice(0, idx)));
+    const u = doc.createElement("u");
+    u.textContent = label.slice(idx, idx + k.length);
+    btn.appendChild(u);
+    if (idx + k.length < label.length) btn.appendChild(doc.createTextNode(label.slice(idx + k.length)));
+  },
+
+  closeCursorMenu(session) {
+    if (session?._cursorMenuAnchor) {
+      try { session._cursorMenuAnchor.setAttribute?.("aria-expanded", "false"); } catch (_) {}
+      session._cursorMenuAnchor = null;
+    }
+    if (session?._cursorMenuDismiss) {
+      try { session._cursorMenuDismiss(); } catch (_) {}
+      session._cursorMenuDismiss = null;
+    }
+    if (session?.cursorMenuEl) {
+      try { session.cursorMenuEl.remove(); } catch (_) {}
+      this.injectedElements.delete(session.cursorMenuEl);
+      session.cursorMenuEl = null;
+    }
+    session.cursorMenuMode = null;
+    session._cursorMenuHotkeys = null;
+    session._cursorMenuAnchorMode = null;
+  },
+
+  repositionOpenCursorMenu(session) {
+    if (!session?.cursorMenuEl) return;
+    const anchorMode = session._cursorMenuAnchorMode || "plot";
+    const anchorBtn = session._cursorMenuAnchor;
+    const plotRect = anchorMode === "plot" ? this.getPlotViewportRect(session, this.getActivePlot(session)) : null;
+    if (anchorMode === "center") {
+      this.positionCursorMenu(session, 0, 0, null, "center");
+    } else if (plotRect) {
+      this.positionCursorMenu(session, 0, 0, plotRect, "plot");
+    } else if (anchorBtn?.getBoundingClientRect) {
+      const r = anchorBtn.getBoundingClientRect();
+      this.positionCursorMenu(session, r.left, r.bottom + 6, null, "anchor");
+    } else {
+      this.positionCursorMenu(session, 0, 0, null, "center");
+    }
+  },
+
+  getPlotViewportRect(session, plot) {
+    const doc = session?.viewerDoc;
+    if (!doc || !plot || !Array.isArray(plot.rectPdf) || plot.rectPdf.length < 4) return null;
+    const pageNumber = (Number(plot.pageIndex) || 0) + 1;
+    const pageEl = doc.querySelector(`#viewer .page[data-page-number="${pageNumber}"]`);
+    if (!pageEl?.getBoundingClientRect) return null;
+    const pageRect = pageEl.getBoundingClientRect();
+    if (!pageRect.width || !pageRect.height) return null;
+    const metrics = this.getPageMetrics(session, plot.pageIndex, pageEl);
+    const toLocal = (pdfPt) => {
+      if (metrics?.viewport && typeof metrics.viewport.convertToViewportPoint === "function") {
+        const vp = metrics.viewport.convertToViewportPoint(pdfPt[0], pdfPt[1]);
+        if (vp && Number.isFinite(vp[0]) && Number.isFinite(vp[1])) {
+          const sx = pageEl.offsetWidth ? pageRect.width / pageEl.offsetWidth : 1;
+          const sy = pageEl.offsetHeight ? pageRect.height / pageEl.offsetHeight : 1;
+          return [pageRect.left + vp[0] * sx, pageRect.top + vp[1] * sy];
+        }
+      }
+      if (metrics?.pageWidth && metrics?.pageHeight) {
+        const sp = this.pdfToSvgPoint(session, plot.pageIndex, pageEl, pdfPt);
+        return [
+          pageRect.left + sp[0] * (pageRect.width / metrics.pageWidth),
+          pageRect.top + sp[1] * (pageRect.height / metrics.pageHeight)
+        ];
+      }
+      return null;
+    };
+    const p1 = toLocal([plot.rectPdf[0], plot.rectPdf[1]]);
+    const p2 = toLocal([plot.rectPdf[2], plot.rectPdf[3]]);
+    if (!p1 || !p2) return null;
+    return {
+      left: Math.min(p1[0], p2[0]),
+      top: Math.min(p1[1], p2[1]),
+      right: Math.max(p1[0], p2[0]),
+      bottom: Math.max(p1[1], p2[1])
+    };
+  },
+
+  positionCursorMenu(session, clientX, clientY, plotRect = null, anchorMode = "plot") {
+    const pop = session?.cursorMenuEl;
+    const doc = session?.viewerDoc;
+    if (!pop || !doc) return;
+    const popW = pop.offsetWidth || 148;
+    const popH = pop.offsetHeight || 180;
+    const vw = doc.documentElement.clientWidth || 1000;
+    const vh = doc.documentElement.clientHeight || 800;
+    const gap = 10;
+    const hudRect = session.hudEl?.getBoundingClientRect?.();
+    const minTop = hudRect ? Math.max(8, Math.round(hudRect.bottom + 8)) : 8;
+
+    let left;
+    let top;
+    if (anchorMode === "center") {
+      left = Math.max(8, Math.round((vw - popW) / 2));
+      top = Math.max(8, Math.min(vh - popH - 8, minTop));
+    } else if (plotRect && anchorMode === "plot") {
+      if (plotRect.right + gap + popW <= vw - 8) {
+        left = Math.round(plotRect.right + gap);
+      } else if (plotRect.left - gap - popW >= 8) {
+        left = Math.round(plotRect.left - gap - popW);
+      } else {
+        left = Math.max(8, vw - popW - 8);
+      }
+      top = Math.max(minTop, Math.min(vh - popH - 8, Math.round(plotRect.top)));
+    } else {
+      left = Math.max(8, Math.min(vw - popW - 8, Math.round(clientX)));
+      top = Math.max(8, Math.min(vh - popH - 8, Math.round(clientY)));
+    }
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  },
+
+  flashSaveButton(session) {
+    const btn = session?.hudRefs?.savePlotBtn;
+    if (!btn) return;
+    btn.classList.add("is-saved-flash");
+    const win = session.viewerWin || Zotero.getMainWindow();
+    if (typeof win?.setTimeout === "function") {
+      win.setTimeout(() => btn.classList.remove("is-saved-flash"), 900);
+    }
+  },
+
+  openCursorMenuByShortcut(session, mode) {
+    if (!session) return;
+    if (mode !== "export" && mode !== "help" && !this.getActivePlot(session)) {
+      session.tool = "area";
+      session.draft = null;
+      this.updateHUD(session, "Select a Plot Area first (click 2 corners)");
+      return;
+    }
+    const anchor = mode === "export"
+      ? session.hudRefs?.exportMenuBtn
+      : mode === "calibrate"
+        ? session.hudRefs?.calBtn
+        : session.hudRefs?.measBtn;
+    this.toggleCursorMenu(session, mode, anchor || session.hudEl);
+  },
+
+  openActionMenu(session, mode, anchorBtn, items, { anchorMode = "plot" } = {}) {
+    const doc = session?.viewerDoc;
+    if (!doc) return;
+    if (session.cursorMenuMode === mode) {
+      this.closeCursorMenu(session);
+      this.updateHUD(session);
+      return;
+    }
+    this.closeAllMenus(session);
+
+    const pop = doc.createElement("div");
+    pop.className = "zm-cursor-menu";
+    pop.setAttribute("role", mode === "help" ? "dialog" : "menu");
+    const menuBtns = [];
+    const scopedHotkeys = new Map();
+
+    for (const item of items || []) {
+      if (item === "---") {
+        const sep = doc.createElement("div");
+        sep.className = "zm-menu-sep";
+        pop.appendChild(sep);
+        continue;
+      }
+      if (item.header) {
+        const hdr = doc.createElement("div");
+        hdr.className = "zm-menu-header";
+        hdr.textContent = item.header;
+        pop.appendChild(hdr);
+        continue;
+      }
+      if (item.helpLabel != null) {
+        const row = doc.createElement("div");
+        row.className = "zm-help-row";
+        const lbl = doc.createElement("span");
+        lbl.textContent = item.helpLabel;
+        row.appendChild(lbl);
+        if (item.key) {
+          const badge = doc.createElement("span");
+          badge.className = "zm-hotkey-badge";
+          badge.textContent = String(item.key).toUpperCase();
+          row.appendChild(badge);
+        }
+        pop.appendChild(row);
+        continue;
+      }
+      const keyStr = item.key ? String(item.key) : "";
+      const kLower = keyStr.toLowerCase();
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.className = "zm-btn" + (item.active ? " is-active" : "");
+      b.setAttribute("role", "menuitem");
+      const lblSpan = doc.createElement("span");
+      const idx = kLower ? String(item.label || "").toLowerCase().indexOf(kLower) : -1;
+      if (idx !== -1) this.setBtnHotkeyLabel(doc, lblSpan, item.label, keyStr);
+      else lblSpan.textContent = item.label;
+      b.appendChild(lblSpan);
+      if (keyStr) {
+        const badge = doc.createElement("span");
+        badge.className = "zm-hotkey-badge";
+        badge.textContent = keyStr.toUpperCase();
+        b.appendChild(badge);
+      }
+      if (item.title) b.title = item.title;
+      const run = () => {
+        this.closeCursorMenu(session);
+        item.onClick?.();
+      };
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        run();
+      });
+      if (item.menuScoped && kLower && !["1", "2", "3", "4", "5", "6"].includes(kLower)) {
+        scopedHotkeys.set(kLower, run);
+      }
+      menuBtns.push(b);
+      pop.appendChild(b);
+    }
+
+    pop.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        if (!menuBtns.length) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const idx = menuBtns.indexOf(doc.activeElement);
+        const nextIdx = ev.key === "ArrowDown"
+          ? (idx < 0 ? 0 : (idx + 1) % menuBtns.length)
+          : (idx <= 0 ? menuBtns.length - 1 : idx - 1);
+        menuBtns[nextIdx]?.focus();
+      } else if (ev.key === "Enter" && menuBtns.includes(doc.activeElement)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        doc.activeElement.click();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.closeCursorMenu(session);
+        this.updateHUD(session, "Menu closed");
+      }
+    });
+
+    doc.body.appendChild(pop);
+    session.cursorMenuEl = pop;
+    session.cursorMenuMode = mode;
+    session._cursorMenuHotkeys = scopedHotkeys.size ? scopedHotkeys : null;
+    session._cursorMenuAnchor = anchorBtn?.setAttribute ? anchorBtn : null;
+    session._cursorMenuAnchorMode = anchorMode;
+    session._cursorMenuAnchor?.setAttribute?.("aria-expanded", "true");
+    this.injectedElements.add(pop);
+
+    this.repositionOpenCursorMenu(session);
+    if (menuBtns[0]) menuBtns[0].focus();
+
+    const onOutside = (ev) => {
+      if (!pop.contains(ev.target) && ev.target !== anchorBtn) {
+        this.closeCursorMenu(session);
+        this.updateHUD(session);
+      }
+    };
+    doc.addEventListener("pointerdown", onOutside, true);
+    session._cursorMenuDismiss = () => doc.removeEventListener("pointerdown", onOutside, true);
+    this.updateHUD(session);
+  },
+
+  toggleCursorMenu(session, mode, anchorBtn) {
+    if (mode === "calibrate") {
+      this.openActionMenu(
+        session,
+        "calibrate",
+        anchorBtn,
+        this.getCalibMenuItems(session, anchorBtn, { includeCommon: true, includeEdit: true }),
+        { anchorMode: "plot" }
+      );
+      return;
+    }
+    if (mode === "export") {
+      this.openActionMenu(
+        session,
+        "export",
+        anchorBtn,
+        [
+          { label: "Copy TSV (Excel/Sheets)", key: "t", menuScoped: true, onClick: () => this.copyToClipboard(session.reader, "tsv") },
+          { label: "Copy Markdown Table", key: "d", menuScoped: true, onClick: () => this.copyToClipboard(session.reader, "md") },
+          { label: "Copy LaTeX Table", key: "k", menuScoped: true, onClick: () => this.copyToClipboard(session.reader, "latex") },
+          "---",
+          { label: "Export CSV…", key: "v", menuScoped: true, onClick: () => this.exportMeasurementsFile(session.reader, "csv") },
+          { label: "Export Points CSV (Tidy)…", key: "i", menuScoped: true, onClick: () => this.exportMeasurementsFile(session.reader, "points-csv") },
+          { label: "Export Markdown…", key: "w", menuScoped: true, onClick: () => this.exportMeasurementsFile(session.reader, "md") },
+          { label: "Export JSON…", key: "j", menuScoped: true, onClick: () => this.exportMeasurementsFile(session.reader, "json") },
+          { label: "Export Active Plot SVG…", key: "u", menuScoped: true, onClick: () => this.exportMeasurementsFile(session.reader, "svg") },
+          { label: "Create Child Note", key: "h", menuScoped: true, onClick: () => this.exportToChildNote(session.reader) },
+          { label: "Batch Export Selected Items (CSV)…", key: "b", menuScoped: true, onClick: () => this.exportBatchSelectedItemsCSV() }
+        ],
+        { anchorMode: "plot" }
+      );
+      return;
+    }
+    const hints = session._toolHints || {};
+    const measItems = ["line", "polyline", "point", "angle", "circle", "select"].map((tKey) => ({
+      label: TOOL_LABELS[tKey],
+      key: TOOL_HOTKEYS[tKey],
+      active: session.tool === tKey,
+      title: hints[tKey] || "",
+      onClick: () => this.selectTool(session, tKey)
+    }));
+    this.openActionMenu(session, "measure", anchorBtn, measItems, { anchorMode: "plot" });
+  },
+
+  toggleViewMenu(session, anchorBtn) {
+    const cfg = this.getConfig();
+    const loupeKey = String(cfg.hotkeyLoupe || "z").toLowerCase();
+    const snapKey = String(cfg.hotkeyCurveSnap || "f").toLowerCase();
+    const dispKey = String(cfg.hotkeyDisplay || "h").toLowerCase();
+    this.openActionMenu(
+      session,
+      "view",
+      anchorBtn,
+      [
+        { label: "Magnifier Loupe", key: loupeKey, menuScoped: true, active: Boolean(session.loupeActive), onClick: () => this.toggleLoupe(session.reader) },
+        { label: "Guides (Crosshairs)", key: "g", menuScoped: true, active: Boolean(session.axisGuidesActive), onClick: () => this.toggleAxisGuides(session.reader) },
+        { label: "Curve Snap", key: snapKey, menuScoped: true, active: Boolean(session.curveSnapActive), onClick: () => this.toggleCurveSnap(session.reader) },
+        { label: "Regression Line", key: "r", menuScoped: true, active: Boolean(session.regressionActive), onClick: () => this.toggleRegression(session.reader) },
+        "---",
+        { label: "Cycle Display Mode", key: dispKey, menuScoped: true, onClick: () => this.cycleDisplayMode(session.reader) },
+        "---",
+        { label: "Reset Toolbar Position", onClick: () => this.resetHudPosition(session) }
+      ],
+      { anchorMode: "anchor" }
+    );
+  },
+
+  toggleShortcutsHelpMenu(session) {
+    const cfg = this.getConfig();
+    const items = [
+      { header: "Workflow & I/O" },
+      { helpLabel: "Plot Area", key: "1 / A" },
+      { helpLabel: "Calibrate Menu", key: "2" },
+      { helpLabel: "Measure Menu", key: "3" },
+      { helpLabel: "Save Active Plot", key: "4" },
+      { helpLabel: "Import from Zotero", key: "5" },
+      { helpLabel: "Export Menu", key: "6" },
+      "---",
+      { header: "Direct Tools" },
+      { helpLabel: "Select / Scale / Cal X / Cal Y", key: "S B X Y" },
+      { helpLabel: "Line / Poly / Point / Angle / Circle", key: "L O P N C" },
+      "---",
+      { header: "Navigation & View" },
+      { helpLabel: "Prev / Next Plot", key: "[ / ]" },
+      { helpLabel: "Prev / Next Series", key: ", / ." },
+      { helpLabel: "Collapse / Expand HUD", key: "M" },
+      { helpLabel: "Display / Loupe / Snap / Close", key: `${cfg.hotkeyDisplay || "H"} ${cfg.hotkeyLoupe || "Z"} ${cfg.hotkeyCurveSnap || "F"} ${cfg.hotkeyClose || "E"}`.toUpperCase() },
+      { helpLabel: "Guides / Regression", key: "G / R" },
+      { helpLabel: "This Help (or Esc to close)", key: "?" }
+    ];
+    this.openActionMenu(session, "help", session.hudEl, items, { anchorMode: "center" });
+  },
+
+  toggleHudCollapsed(session) {
+    if (!session?.hudEl) return;
+    session.hudCollapsed = !session.hudCollapsed;
+    session.hudEl.classList.toggle("is-collapsed", session.hudCollapsed);
+    if (session.hudRefs?.collapseBtn) {
+      session.hudRefs.collapseBtn.textContent = session.hudCollapsed ? "⋮▸" : "⋮▾";
+      session.hudRefs.collapseBtn.setAttribute("aria-expanded", String(!session.hudCollapsed));
+    }
+    try {
+      const br = this.PREF_BRANCH || "extensions.zotMeasure.";
+      Zotero.Prefs.set(br + "hudCollapsed", Boolean(session.hudCollapsed), true);
+    } catch (_) {}
+    this.closeAllMenus(session);
+    this.updateHUD(session);
+    this.applyHudPosition(session);
+  },
+
+  openEditCalibrationMenu(session, anchorEl) {
+    const plot = this.getActivePlot(session);
+    const cal = plot?.calibration;
+    if (!plot || !cal) {
+      this.showToast("No calibration placed on the active plot yet.", 2500);
+      return;
+    }
+    const labels = [
+      ["scaleBar", `Edit Scale Bar (${cal.scaleBar?.knownLength ?? ""}${cal.scaleBar?.unit ? " " + cal.scaleBar.unit : ""})`],
+      ["xAxis", `Edit X-Axis (${cal.xAxis?.v1}→${cal.xAxis?.v2}${cal.xAxis?.unit ? " " + cal.xAxis.unit : ""})`],
+      ["yAxis", `Edit Y-Axis (${cal.yAxis?.v1}→${cal.yAxis?.v2}${cal.yAxis?.unit ? " " + cal.yAxis.unit : ""})`],
+      ["y2Axis", `Edit Y2-Axis (${cal.y2Axis?.v1}→${cal.y2Axis?.v2}${cal.y2Axis?.unit ? " " + cal.y2Axis.unit : ""})`],
+      ["homography", "Edit 4-Pt Perspective Warp"],
+      ["polar", `Edit Polar (rMax=${cal.polar?.rMax})`],
+      ["ternary", `Edit Ternary (${(cal.ternary?.labels || []).join("/")})`]
+    ];
+    const present = labels.filter(([k]) => Boolean(cal[k]));
+    if (!present.length) {
+      this.showToast("No calibration placed on the active plot yet.", 2500);
+      return;
+    }
+    const resolvedAnchor = anchorEl || session.hudEl || null;
+    if (present.length === 1 || !resolvedAnchor) {
+      this.editCalibrationByKey(session, plot, present[0][0]);
+      return;
+    }
+    this.openActionMenu(
+      session,
+      "edit-calib",
+      resolvedAnchor,
+      [
+        ...present.map(([key, label]) => ({
+          label,
+          onClick: () => this.editCalibrationByKey(session, plot, key)
+        })),
+        "---",
+        { label: "Reset Calibration", onClick: () => this.resetActivePlotCalibration(session.reader) }
+      ],
+      { anchorMode: "anchor" }
+    );
+  },
+
+  hasAnyCalibration(cal) {
+    return Boolean(
+      cal?.scaleBar || cal?.xAxis || cal?.yAxis || cal?.y2Axis ||
+      cal?.homography || cal?.polar || cal?.ternary
+    );
+  },
+
+  getCalibMenuItems(session, anchorBtn, { includeCommon = true, includeEdit = true } = {}) {
+    const hints = session._toolHints || {};
+    const items = [];
+    if (includeCommon) {
+      for (const tKey of ["scale", "calibX", "calibY"]) {
+        items.push({
+          label: TOOL_LABELS[tKey],
+          key: TOOL_HOTKEYS[tKey],
+          active: session.tool === tKey,
+          title: hints[tKey] || "",
+          onClick: () => this.selectTool(session, tKey)
+        });
+      }
+      items.push("---");
+    }
+    items.push(
+      { label: "Y2", key: "d", menuScoped: true, active: session.tool === "calibY2", title: "Secondary Y2-Axis (2 ticks)", onClick: () => this.selectTool(session, "calibY2") },
+      { label: "4-Pt Warp", key: "w", menuScoped: true, active: session.tool === "calibHomography", title: "4-Point Perspective Warp", onClick: () => this.selectTool(session, "calibHomography") },
+      { label: "Polar", key: "q", menuScoped: true, active: session.tool === "calibPolar", title: "Polar (Center + Ref)", onClick: () => this.selectTool(session, "calibPolar") },
+      { label: "Ternary", key: "t", menuScoped: true, active: session.tool === "calibTernary", title: "Ternary (3 Vertices)", onClick: () => this.selectTool(session, "calibTernary") }
+    );
+    if (includeEdit && this.hasAnyCalibration(this.getActivePlot(session)?.calibration)) {
+      items.push("---", { label: "Edit…", key: "u", menuScoped: true, title: "Edit placed calibration values", onClick: () => this.openEditCalibrationMenu(session, anchorBtn) });
+    }
+    return items;
+  },
+
+  trapDialogTab(doc, pop, ev) {
+    if (ev.key !== "Tab") return false;
+    const focusables = Array.from(pop.querySelectorAll("input:not(:disabled), select:not(:disabled), button:not(:disabled)"));
+    if (!focusables.length) return false;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const idx = focusables.indexOf(doc.activeElement);
+    const nextIdx = ev.shiftKey
+      ? (idx <= 0 ? focusables.length - 1 : idx - 1)
+      : (idx === -1 || idx >= focusables.length - 1 ? 0 : idx + 1);
+    const target = focusables[nextIdx];
+    target.focus();
+    if (target.tagName === "INPUT" && typeof target.select === "function") target.select();
+    return true;
+  },
+
+  scrollToPlot(session, plot) {
+    if (!session || !plot) return;
+    const pageNumber = (Number(plot.pageIndex) || 0) + 1;
+    let navigatedToAnn = false;
+    if (plot.savedAreaKey) {
+      const navFn = typeof session.reader?.navigate === "function"
+        ? (arg) => session.reader.navigate(arg)
+        : typeof session.reader?._internalReader?.navigate === "function"
+          ? (arg) => session.reader._internalReader.navigate(arg)
+          : null;
+      if (navFn) {
+        try {
+          navFn({ annotationKey: plot.savedAreaKey });
+          navigatedToAnn = true;
+        } catch (_) {}
+      }
+    }
+    if (!navigatedToAnn) {
+      try {
+        const pdfViewer = session.pdfApp?.pdfViewer;
+        if (pdfViewer?.currentPageNumber !== pageNumber) {
+          if (typeof pdfViewer?.scrollPageIntoView === "function") {
+            pdfViewer.scrollPageIntoView({ pageNumber });
+          } else if (session.pdfApp) {
+            session.pdfApp.page = pageNumber;
+          } else if (typeof session.reader?.navigate === "function") {
+            session.reader.navigate({ pageIndex: plot.pageIndex });
+          }
+        }
+      } catch (_) {}
+    }
+
+    let landed = false;
+    const centerOnPlot = () => {
+      if (landed) return;
+      try {
+        const doc = session.viewerDoc;
+        if (!doc) return;
+        const container = doc.getElementById("viewerContainer") || doc.querySelector("#viewer")?.parentElement;
+        const pageEl = doc.querySelector(`#viewer .page[data-page-number="${pageNumber}"]`);
+        if (!container || !pageEl) return;
+
+        let cx = (pageEl.offsetWidth || 0) / 2;
+        let cy = (pageEl.offsetHeight || 0) / 2;
+        if (Array.isArray(plot.rectPdf) && plot.rectPdf.length >= 4) {
+          const midPdf = [(plot.rectPdf[0] + plot.rectPdf[2]) / 2, (plot.rectPdf[1] + plot.rectPdf[3]) / 2];
+          const metrics = this.getPageMetrics(session, plot.pageIndex, pageEl);
+          const vp = metrics?.viewport;
+          if (vp && typeof vp.convertToViewportPoint === "function") {
+            const vpPt = vp.convertToViewportPoint(midPdf[0], midPdf[1]);
+            if (vpPt && Number.isFinite(vpPt[0]) && Number.isFinite(vpPt[1])) {
+              cx = vpPt[0];
+              cy = vpPt[1];
+            }
+          } else if (metrics?.pageWidth && metrics?.pageHeight) {
+            const svgPt = this.pdfToSvgPoint(session, plot.pageIndex, pageEl, midPdf);
+            cx = svgPt[0] * ((pageEl.offsetWidth || metrics.pageWidth) / metrics.pageWidth);
+            cy = svgPt[1] * ((pageEl.offsetHeight || metrics.pageHeight) / metrics.pageHeight);
+          }
+        }
+
+        const cRect = container.getBoundingClientRect();
+        const pRect = pageEl.getBoundingClientRect();
+        const plotScreenX = pRect.left + cx;
+        const plotScreenY = pRect.top + cy;
+        const pad = 40;
+        const alreadyVisible =
+          cRect.width > pad * 2 &&
+          cRect.height > pad * 2 &&
+          plotScreenX >= cRect.left + pad &&
+          plotScreenX <= cRect.right - pad &&
+          plotScreenY >= cRect.top + pad &&
+          plotScreenY <= cRect.bottom - pad;
+        if (alreadyVisible) {
+          landed = true;
+          return;
+        }
+        const targetTop = Math.max(0, container.scrollTop + (plotScreenY - cRect.top) - cRect.height / 2);
+        const targetLeft = Math.max(0, container.scrollLeft + (plotScreenX - cRect.left) - cRect.width / 2);
+        if (typeof container.scrollTo === "function") {
+          container.scrollTo({ top: targetTop, left: targetLeft, behavior: "smooth" });
+        } else {
+          container.scrollTop = targetTop;
+          container.scrollLeft = targetLeft;
+        }
+      } catch (_) {}
+    };
+
+    const win = session.viewerWin || Zotero.getMainWindow();
+    if (typeof win?.requestAnimationFrame === "function") {
+      win.requestAnimationFrame(centerOnPlot);
+    } else {
+      centerOnPlot();
+    }
+    if (typeof win?.setTimeout === "function") {
+      win.setTimeout(centerOnPlot, 120);
+      win.setTimeout(centerOnPlot, 320);
+    }
   },
 
   updateHUD(session, liveText = null) {
     this.syncInteractionState(session);
     if (!session?.hudRefs) return;
     const {
-      toolButtons, statusPill, readoutPill, compactReadout, compactToolBtn, renameBtn, delPlotBtn,
-      pointsBtn, displayBtn, guidesBtn, closeLoopBtn, savePlotBtn, calibMenuBtn, loupeBtn, snapBtn, regBtn, yAxisBtn
+      renameBtn, plotAreaBtn, calBtn, measBtn,
+      savePlotBtn, exportMenuBtn, delPlotBtn,
+      displayBtn, viewMenuBtn,
+      seriesGroup, pointsBtn, yAxisBtn, closeLoopBtn,
+      statusPill, readoutPill
     } = session.hudRefs;
     const activePlot = this.getActivePlot(session);
     const hasPlot = Boolean(activePlot);
@@ -1091,76 +1776,121 @@ Object.assign(ZotMeasurePlugin, {
     this.syncPlotSelector(session);
     this.syncSeriesSelector(session);
 
-    for (const [key, btn] of Object.entries(toolButtons)) {
-      const selected = session.tool === key;
-      const disabled = key !== "area" && !hasPlot;
-      btn.classList.toggle("is-active", selected);
-      btn.classList.toggle("is-disabled", disabled);
-      btn.setAttribute("aria-pressed", String(selected));
-    }
+    const commonCalibTools = ["scale", "calibX", "calibY"];
+    const advCalibTools = ["calibY2", "calibHomography", "calibPolar", "calibTernary"];
+    const allCalibTools = [...commonCalibTools, ...advCalibTools];
+    const measTools = ["line", "polyline", "point", "angle", "circle", "select"];
+    const isCalibrated = this.hasAnyCalibration(activePlot?.calibration);
+    const hasMeas = Boolean(activePlot?.measurements?.length);
 
-    const calibTools = ["scale", "calibX", "calibY", "calibY2", "calibHomography", "calibPolar", "calibTernary"];
-    if (calibMenuBtn) {
-      const isCalib = calibTools.includes(session.tool);
-      calibMenuBtn.classList.toggle("is-active", isCalib);
-      calibMenuBtn.classList.toggle("is-disabled", !hasPlot);
-      calibMenuBtn.textContent = isCalib ? `${TOOL_LABELS[session.tool]} ▾` : "Calibrate ▾";
+    // Progressive workflow highlights & active sub-tool labels (shared across collapsed & expanded)
+    if (plotAreaBtn) {
+      plotAreaBtn.classList.toggle("is-active", session.tool === "area");
+      plotAreaBtn.classList.toggle("is-next-step", !hasPlot && session.tool !== "area");
+    }
+    if (calBtn) {
+      const inCalTool = allCalibTools.includes(session.tool);
+      const calActive = session.cursorMenuMode === "calibrate" || inCalTool;
+      const suggestCalib = hasPlot && !isCalibrated && !calActive && !session.draft;
+      calBtn.classList.toggle("is-active", calActive);
+      calBtn.classList.toggle("is-disabled", !hasPlot);
+      calBtn.classList.toggle("is-next-step", suggestCalib);
+      calBtn.classList.toggle("is-step-done", hasPlot && isCalibrated && !calActive);
+      calBtn.setAttribute("aria-expanded", String(session.cursorMenuMode === "calibrate"));
+      calBtn.textContent = inCalTool
+        ? `Cal: ${TOOL_SHORT_LABELS[session.tool] || TOOL_LABELS[session.tool]} [2]`
+        : "Calibrate [2]";
+    }
+    if (measBtn) {
+      const inMeasTool = measTools.includes(session.tool);
+      const measActive = session.cursorMenuMode === "measure" || inMeasTool;
+      const suggestMeas = hasPlot && isCalibrated && !hasMeas && !measActive && !session.tool && !session.draft;
+      measBtn.classList.toggle("is-active", measActive);
+      measBtn.classList.toggle("is-disabled", !hasPlot);
+      measBtn.classList.toggle("is-next-step", suggestMeas);
+      measBtn.setAttribute("aria-expanded", String(session.cursorMenuMode === "measure"));
+      measBtn.textContent = inMeasTool
+        ? `Meas: ${TOOL_SHORT_LABELS[session.tool] || TOOL_LABELS[session.tool]} [3]`
+        : "Measure [3]";
+    }
+    if (exportMenuBtn) {
+      const expActive = session.cursorMenuMode === "export";
+      exportMenuBtn.classList.toggle("is-active", expActive);
+      exportMenuBtn.setAttribute("aria-expanded", String(expActive));
     }
 
     if (displayBtn) {
       const dm = session.displayMode || "smart";
       const labels = { smart: "Show: Smart", all: "Show: All", marks: "Show: Marks", off: "Show: Off" };
-      displayBtn.textContent = labels[dm] || "Show: Smart";
+      const dispKey = String(config.hotkeyDisplay || "h").toUpperCase();
+      this.setBtnHotkeyLabel(session.viewerDoc, displayBtn, labels[dm] || "Show: Smart", dispKey);
+      displayBtn.title = `Cycle display: Smart → All → Marks → Off (${dispKey})`;
       displayBtn.classList.toggle("is-display-marks", dm === "marks");
       displayBtn.classList.toggle("is-display-off", dm === "off");
     }
-    if (guidesBtn) {
-      guidesBtn.classList.toggle("is-toggled-sky", Boolean(session.axisGuidesActive));
-      guidesBtn.setAttribute("aria-pressed", String(Boolean(session.axisGuidesActive)));
+    if (viewMenuBtn) {
+      const anyAid = Boolean(
+        session.loupeActive ||
+        session.axisGuidesActive ||
+        session.curveSnapActive ||
+        session.regressionActive
+      );
+      const viewOpen = session.cursorMenuMode === "view";
+      viewMenuBtn.classList.toggle("is-active", viewOpen);
+      viewMenuBtn.classList.toggle("is-toggled-sky", anyAid && !viewOpen);
+      viewMenuBtn.setAttribute("aria-expanded", String(viewOpen));
+      viewMenuBtn.textContent = anyAid ? "View • ▾" : "View ▾";
     }
-    if (compactToolBtn) {
-      compactToolBtn.textContent = `${session.tool ? (TOOL_LABELS[session.tool] || session.tool) : "No Tool"} ▾`;
-      compactToolBtn.classList.toggle("is-active", Boolean(session.tool));
+
+    // Contextual Row 2 controls
+    if (seriesGroup) {
+      const showSeries = hasPlot && (
+        session.tool === "point" ||
+        activePlot.measurements.some((m) => m.type === "point") ||
+        (activePlot.series?.length || 0) > 1
+      );
+      seriesGroup.classList.toggle("zm-ctx-hidden", !showSeries);
     }
     if (pointsBtn) {
       pointsBtn.classList.toggle("is-disabled", !hasPlot);
     }
-
-    if (closeLoopBtn) {
-      const canClose = Boolean(
-        session.draft && session.draft.tool === "polyline" && session.draft.points.length >= 3
-      );
-      closeLoopBtn.disabled = !canClose;
-    }
-    if (loupeBtn) {
-      loupeBtn.classList.toggle("is-toggled-sky", Boolean(session.loupeActive));
-      loupeBtn.setAttribute("aria-pressed", String(Boolean(session.loupeActive)));
-    }
-    if (snapBtn) {
-      snapBtn.classList.toggle("is-toggled-purple", Boolean(session.curveSnapActive));
-      snapBtn.setAttribute("aria-pressed", String(Boolean(session.curveSnapActive)));
-    }
-    if (regBtn) {
-      regBtn.classList.toggle("is-toggled-green", Boolean(session.regressionActive));
-      regBtn.setAttribute("aria-pressed", String(Boolean(session.regressionActive)));
-    }
     if (yAxisBtn) {
       const hasY2 = Boolean(activePlot?.calibration?.y2Axis);
       const useY2 = session.activeYAxis === "y2" && hasY2;
+      yAxisBtn.classList.toggle("zm-ctx-hidden", !hasY2);
       yAxisBtn.textContent = useY2 ? "Y2" : "Y1";
-      yAxisBtn.classList.toggle("is-disabled", !hasY2);
       yAxisBtn.classList.toggle("is-toggled-amber", useY2);
       yAxisBtn.setAttribute("aria-pressed", String(useY2));
     }
+    if (closeLoopBtn) {
+      const ck = String(config.hotkeyClose || "e").toUpperCase();
+      const canClose = Boolean(
+        session.draft && session.draft.tool === "polyline" && session.draft.points.length >= 3
+      );
+      closeLoopBtn.classList.toggle("zm-ctx-hidden", !canClose);
+      closeLoopBtn.disabled = !canClose;
+      this.setBtnHotkeyLabel(session.viewerDoc, closeLoopBtn, "Close Loop", ck);
+      closeLoopBtn.title = `Close active polyline into a loop and compute area (hold ${ck} + click)`;
+    }
 
-    renameBtn.classList.toggle("is-disabled", !hasPlot);
-    if (delPlotBtn) delPlotBtn.classList.toggle("is-disabled", !hasPlot);
+    if (renameBtn) renameBtn.classList.toggle("is-disabled", !hasPlot);
+    if (delPlotBtn) {
+      delPlotBtn.classList.toggle("is-disabled", !hasPlot);
+      if (session._delConfirmPlotId != null && (!activePlot || session._delConfirmPlotId !== activePlot.id)) {
+        this.resetDeletePlotConfirm(session);
+      }
+    }
     savePlotBtn.classList.toggle("is-disabled", !hasPlot);
-    savePlotBtn.textContent = activePlot ? (activePlot.dirty ? "Save Plot*" : "Saved ✓") : "Save Plot";
+    savePlotBtn.classList.toggle("is-dirty", Boolean(activePlot?.dirty));
+    savePlotBtn.textContent = activePlot ? (activePlot.dirty ? "Save* [4]" : "Saved ✓ [4]") : "Save [4]";
 
     statusPill.textContent = activePlot
       ? `${activePlot.label}: ${this.formatCalibrationSummary(activePlot.calibration)}`
       : "Step 1: Select a Plot Area";
+    statusPill.classList.toggle("is-editable", isCalibrated);
+    statusPill.title = isCalibrated
+      ? "Click to edit calibration values (or use Select to drag handles)"
+      : "";
 
     if (liveText !== null) {
       readoutPill.textContent = liveText;
@@ -1193,20 +1923,11 @@ Object.assign(ZotMeasurePlugin, {
       } else {
         readoutPill.textContent = n
           ? `${activePlot.label}: ${n} measurement(s)`
-          : `${activePlot.label} — calibrate or measure`;
+          : isCalibrated
+            ? `${activePlot.label} — ready to measure`
+            : `${activePlot.label} — Step 2: calibrate (Scale Bar, Cal X, or Cal Y)`;
       }
     }
-    if (compactReadout) compactReadout.textContent = readoutPill.textContent;
-  },
-
-  toggleAxisGuides(reader) {
-    const session = this.sessions.get(reader);
-    if (!session) return;
-    session.axisGuidesActive = !session.axisGuidesActive;
-    if (session.hoverPageIndex != null) {
-      this.renderPageOverlay(session, session.hoverPageIndex, { draftOnly: true });
-    }
-    this.updateHUD(session, `Axis projection crosshairs: ${session.axisGuidesActive ? "ON" : "OFF"}`);
   },
 
   openPointsPopover(session, anchorEl) {
@@ -1243,52 +1964,84 @@ Object.assign(ZotMeasurePlugin, {
         empty.style.cssText = "padding:6px 8px;opacity:0.75;font-size:11px;";
         empty.textContent = `No points in "${series.name}" yet.`;
         pop.appendChild(empty);
-        return;
+      } else {
+        for (const { m, measIndex } of entries) {
+          const row = doc.createElement("div");
+          row.className = "zm-pt-row";
+          const btn = doc.createElement("button");
+          btn.type = "button";
+          btn.className = "zm-popover-item";
+          const coord = this.formatCursorReadout(m.points[0], plot.calibration, config, m.yAxis || "y1");
+          btn.textContent = `#${m.id}  ${coord}`;
+          btn.title = "Highlight and select this point";
+          btn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            session.tool = "select";
+            session.selectedTarget = {
+              plotId: plot.id,
+              kind: "meas",
+              measIndex,
+              pointIndex: 0,
+              desc: `${plot.label} #${m.id}`
+            };
+            this.renderAllOverlays(session);
+            this.updateHUD(session, `Selected #${m.id} ${coord}`);
+          });
+          const del = doc.createElement("button");
+          del.type = "button";
+          del.className = "zm-pt-del";
+          del.textContent = "×";
+          del.title = `Delete point #${m.id}`;
+          del.setAttribute("aria-label", `Delete point ${m.id}`);
+          del.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.pushHistory(session, "Delete Point");
+            plot.measurements.splice(measIndex, 1);
+            plot.dirty = true;
+            session.selectedTarget = null;
+            session.hoveredMeas = null;
+            this.renderPageOverlay(session, plot.pageIndex);
+            this.updateHUD(session, `Deleted point #${m.id} (Ctrl+Z to undo)`);
+            renderRows();
+          });
+          row.appendChild(btn);
+          row.appendChild(del);
+          pop.appendChild(row);
+        }
       }
-      for (const { m, measIndex } of entries) {
-        const row = doc.createElement("div");
-        row.className = "zm-pt-row";
-        const btn = doc.createElement("button");
-        btn.type = "button";
-        btn.className = "zm-popover-item";
-        const coord = this.formatCursorReadout(m.points[0], plot.calibration, config, m.yAxis || "y1");
-        btn.textContent = `#${m.id}  ${coord}`;
-        btn.title = "Highlight and select this point";
-        btn.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          session.tool = "select";
-          session.selectedTarget = {
-            plotId: plot.id,
-            kind: "meas",
-            measIndex,
-            pointIndex: 0,
-            desc: `${plot.label} #${m.id}`
-          };
-          this.renderAllOverlays(session);
-          this.updateHUD(session, `Selected #${m.id} ${coord}`);
-        });
-        const del = doc.createElement("button");
-        del.type = "button";
-        del.className = "zm-pt-del";
-        del.textContent = "×";
-        del.title = `Delete point #${m.id}`;
-        del.setAttribute("aria-label", `Delete point ${m.id}`);
-        del.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          this.pushHistory(session, "Delete Point");
-          plot.measurements.splice(measIndex, 1);
-          plot.dirty = true;
-          session.selectedTarget = null;
-          session.hoveredMeas = null;
-          this.renderPageOverlay(session, plot.pageIndex);
-          this.updateHUD(session, `Deleted point #${m.id} (Ctrl+Z to undo)`);
-          renderRows();
-        });
-        row.appendChild(btn);
-        row.appendChild(del);
-        pop.appendChild(row);
+      if (entries.length || plot.series.length > 1) {
+        const sep = doc.createElement("div");
+        sep.className = "zm-popover-sep";
+        pop.appendChild(sep);
+        if (entries.length) {
+          const clrBtn = doc.createElement("button");
+          clrBtn.type = "button";
+          clrBtn.className = "zm-popover-item";
+          clrBtn.textContent = `Clear "${series.name}" Points`;
+          clrBtn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.closeHudPopover(session);
+            this.clearActiveSeriesPoints(session.reader);
+          });
+          pop.appendChild(clrBtn);
+        }
+        if (plot.series.length > 1) {
+          const delSerBtn = doc.createElement("button");
+          delSerBtn.type = "button";
+          delSerBtn.className = "zm-popover-item";
+          delSerBtn.style.color = "var(--zm-danger-fg)";
+          delSerBtn.textContent = `Delete Series "${series.name}"`;
+          delSerBtn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.closeHudPopover(session);
+            this.deleteActiveSeries(session.reader);
+          });
+          pop.appendChild(delSerBtn);
+        }
       }
     };
 
@@ -1311,12 +2064,101 @@ Object.assign(ZotMeasurePlugin, {
   },
 
   closeCalibrationPopover(session) {
+    if (session?._calibPopCleanup) {
+      try { session._calibPopCleanup(); } catch (_) {}
+      session._calibPopCleanup = null;
+    }
     if (session?.calibPopoverEl) {
       try { session.calibPopoverEl.remove(); } catch (_) {}
       this.injectedElements.delete(session.calibPopoverEl);
       session.calibPopoverEl = null;
     }
     this.syncInteractionState(session);
+  },
+
+  openInlinePlotRename(session, plot, anchorEl) {
+    const doc = session?.viewerDoc;
+    if (!doc || !plot) return false;
+    this.closeCalibrationPopover(session);
+    this.closeHudPopover(session);
+
+    const pop = doc.createElement("div");
+    pop.className = "zm-calib-pop";
+    pop.style.minWidth = "220px";
+
+    const form = doc.createElement("form");
+    const input = doc.createElement("input");
+    input.type = "text";
+    input.value = plot.label || "";
+    input.setAttribute("aria-label", "Rename plot");
+    input.placeholder = "Plot name";
+    form.appendChild(input);
+
+    const actions = doc.createElement("div");
+    actions.className = "zm-calib-actions";
+    const cancelBtn = doc.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "zm-btn";
+    cancelBtn.textContent = "Cancel";
+    const okBtn = doc.createElement("button");
+    okBtn.type = "submit";
+    okBtn.className = "zm-btn is-active";
+    okBtn.textContent = "Rename";
+    actions.appendChild(cancelBtn);
+    actions.appendChild(okBtn);
+    form.appendChild(actions);
+    pop.appendChild(form);
+
+    const close = () => this.closeCalibrationPopover(session);
+    cancelBtn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      close();
+    });
+    pop.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (this.trapDialogTab(doc, pop, ev)) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        close();
+      }
+    });
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const next = input.value.trim();
+      close();
+      if (next && next !== plot.label) {
+        this.pushHistory(session, "Rename Plot");
+        plot.label = next;
+        plot.dirty = true;
+        this.renderPageOverlay(session, plot.pageIndex);
+        this.updateHUD(session, `Renamed to ${plot.label}`);
+      }
+    });
+
+    doc.body.appendChild(pop);
+    const win = session.viewerWin || doc.defaultView;
+    const rect = anchorEl?.getBoundingClientRect?.();
+    const popW = pop.offsetWidth || 230;
+    const popH = pop.offsetHeight || 82;
+    const vw = win?.innerWidth || doc.documentElement.clientWidth || 1000;
+    const vh = win?.innerHeight || doc.documentElement.clientHeight || 800;
+    const left = Math.max(8, Math.min(vw - popW - 8, Math.round(rect ? rect.left : (vw - popW) / 2)));
+    const top = Math.max(8, Math.min(vh - popH - 8, Math.round(rect ? rect.bottom + 6 : 84)));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+
+    const onOutside = (ev) => {
+      if (!pop.contains(ev.target)) close();
+    };
+    doc.addEventListener("pointerdown", onOutside, true);
+    session._calibPopCleanup = () => doc.removeEventListener("pointerdown", onOutside, true);
+    session.calibPopoverEl = pop;
+    this.injectedElements.add(pop);
+    this.syncInteractionState(session);
+
+    input.focus();
+    input.select();
+    return true;
   },
 
   openCalibrationPopover(session, { title, fields, onSubmit, onCancel }) {
@@ -1385,6 +2227,7 @@ Object.assign(ZotMeasurePlugin, {
     });
     pop.addEventListener("keydown", (ev) => {
       ev.stopPropagation();
+      if (this.trapDialogTab(doc, pop, ev)) return;
       if (ev.key === "Escape") {
         ev.preventDefault();
         finishCancel();
@@ -1416,338 +2259,5 @@ Object.assign(ZotMeasurePlugin, {
       if (firstInput.select) firstInput.select();
     }
     return true;
-  },
-
-  toggleLoupe(reader) {
-    const session = this.sessions.get(reader);
-    if (!session) return;
-    session.loupeActive = !session.loupeActive;
-    if (!session.loupeActive) this.hideLoupe(session);
-    this.updateHUD(session, `Magnifier Loupe: ${session.loupeActive ? "ON" : "OFF"}`);
-  },
-
-  toggleCurveSnap(reader) {
-    const session = this.sessions.get(reader);
-    if (!session) return;
-    session.curveSnapActive = !session.curveSnapActive;
-    this.updateHUD(session, `Curve Contrast Snap: ${session.curveSnapActive ? "ON" : "OFF"}`);
-  },
-
-  toggleActiveYAxis(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!session || !plot) return;
-    if (!plot.calibration?.y2Axis) {
-      this.showToast("Calibrate Secondary Y2-Axis first from the toolbar menu.", 3000);
-      return;
-    }
-    session.activeYAxis = session.activeYAxis === "y2" ? "y1" : "y2";
-    this.updateHUD(session, `Active Y-Axis: ${session.activeYAxis.toUpperCase()}`);
-  },
-
-  renameActivePlot(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot selected.", 2500);
-      return;
-    }
-
-    const newLabel = this.promptText(
-      "Plot Title",
-      "Enter a title/label for this plot (e.g., 'Fig. 2a — Stress-Strain'):",
-      plot.label
-    );
-    if (newLabel === null) return;
-    this.pushHistory(session, "Rename Plot");
-    if (newLabel.trim()) plot.label = newLabel.trim();
-
-    const newNote = this.promptText(
-      `Plot Comment Note (${plot.label})`,
-      "Optional custom note to include in this plot's saved Zotero comment (leave blank for none):",
-      plot.note || ""
-    );
-    if (newNote !== null) {
-      plot.note = newNote.trim();
-    }
-
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Updated ${plot.label}`);
-  },
-
-  createNewPointSeries(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("Select a Plot Area first.", 2500);
-      return;
-    }
-    const config = this.getConfig();
-    this.ensurePlotSeries(plot, config);
-
-    let maxSid = 0;
-    for (const s of plot.series) {
-      if (s.id > maxSid) maxSid = s.id;
-    }
-    const nextId = maxSid + 1;
-    const defaultName = `Series ${nextId}`;
-
-    const name = this.promptText(
-      `New Point Series (${plot.label})`,
-      "Enter a name for the new point series (e.g., 'Control', 'Treated', 'Run 2'):",
-      defaultName
-    );
-    if (name === null) {
-      this.syncSeriesSelector(session);
-      return;
-    }
-
-    const cleanName = name.trim() || defaultName;
-    const color = this.getNextSeriesColor(plot, config);
-    const newSeries = { id: nextId, name: cleanName, color };
-    plot.series.push(newSeries);
-    plot.activeSeriesId = newSeries.id;
-    plot.dirty = true;
-    session.tool = "point";
-    session.draft = null;
-    this.renderAllOverlays(session);
-    this.updateHUD(session, `Created ${cleanName} (${plot.label}) — Point tool active`);
-  },
-
-  renameActiveSeries(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot selected.", 2500);
-      return;
-    }
-    const config = this.getConfig();
-    const series = this.getActiveSeries(plot, config);
-    if (!series) return;
-
-    const newName = this.promptText(
-      `Rename Point Series (${plot.label})`,
-      "Enter a new name for this point series:",
-      series.name
-    );
-    if (newName === null) return;
-    this.pushHistory(session, "Rename Series");
-    if (newName.trim()) series.name = newName.trim();
-
-    const newColor = this.promptText(
-      `Series Color (${series.name})`,
-      "Optional hex color for this series (e.g., #2ea8e5, #2e9e4f, #f59e0b):",
-      series.color
-    );
-    if (newColor !== null && /^#[0-9a-fA-F]{3,8}$/.test(newColor.trim())) {
-      series.color = newColor.trim();
-    }
-
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Updated series "${series.name}"`);
-  },
-
-  clearActiveSeriesPoints(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot selected.", 2000);
-      return;
-    }
-    const config = this.getConfig();
-    const series = this.getActiveSeries(plot, config);
-    if (!series) return;
-    const defaultSid = plot.series[0].id;
-    const isSeriesPt = (m) => m.type === "point" && (Number(m.seriesId) || defaultSid) === series.id;
-    if (!plot.measurements.some(isSeriesPt)) {
-      this.showToast(`No points in "${series.name}" to clear.`, 2000);
-      return;
-    }
-    this.pushHistory(session, "Clear Series Points");
-    const before = plot.measurements.length;
-    plot.measurements = plot.measurements.filter((m) => !isSeriesPt(m));
-    const removed = before - plot.measurements.length;
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Cleared ${removed} point(s) in "${series.name}"`);
-  },
-
-  deleteActiveSeries(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot selected.", 2000);
-      return;
-    }
-    const config = this.getConfig();
-    this.ensurePlotSeries(plot, config);
-    const series = this.getActiveSeries(plot, config);
-    if (!series) return;
-
-    if (plot.series.length <= 1) {
-      this.clearActiveSeriesPoints(reader);
-      return;
-    }
-
-    this.pushHistory(session, "Delete Series");
-    const defaultSid = plot.series[0].id;
-    const name = series.name;
-    plot.measurements = plot.measurements.filter(
-      (m) => !(m.type === "point" && (Number(m.seriesId) || defaultSid) === series.id)
-    );
-    plot.series = plot.series.filter((s) => s.id !== series.id);
-    plot.activeSeriesId = plot.series[0].id;
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Deleted series "${name}"`);
-  },
-
-  pushHistory(session, label = "Action") {
-    if (!session) return;
-    try {
-      const snap = this.cloneSessionSnapshot(session);
-      session.undoStack.push({ label, snap });
-      if (session.undoStack.length > 50) session.undoStack.shift();
-      session.redoStack = [];
-    } catch (_) {
-      // Ignore serialization error
-    }
-  },
-
-  stepHistory(session, fromStack, toStack, verb) {
-    const curSnap = this.cloneSessionSnapshot(session);
-    const entry = fromStack.pop();
-    toStack.push({ label: entry.label, snap: curSnap });
-    const restored = this.deepClone(entry.snap);
-    if (verb === "Undid" && (entry.label === "Delete Plot" || entry.label === "Clear All Plots")) {
-      for (const p of restored.plots) p.dirty = true;
-    }
-    session.plots = restored.plots;
-    session.activePlotId = restored.activePlotId;
-    session.nextPlotId = restored.nextPlotId;
-    session.selectedTarget = null;
-    this.renderAllOverlays(session);
-    this.updateHUD(session, `${verb}: ${entry.label}`);
-  },
-
-  undoLast(reader) {
-    const session = this.sessions.get(reader);
-    if (!session) return;
-    if (session.draft) {
-      const draftPage = session.draft.pageIndex;
-      session.draft = null;
-      this.renderPageOverlay(session, draftPage, { draftOnly: true });
-      this.updateHUD(session);
-      return;
-    }
-    if (session.undoStack?.length) {
-      this.stepHistory(session, session.undoStack, session.redoStack, "Undid");
-      return;
-    }
-    const plot = this.getActivePlot(session);
-    if (!plot || !plot.measurements.length) {
-      this.showToast("Nothing to undo.", 2000);
-      return;
-    }
-    const removed = plot.measurements.pop();
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Undid #${removed.id} in ${plot.label}`);
-  },
-
-  redoLast(reader) {
-    const session = this.sessions.get(reader);
-    if (!session?.redoStack?.length) {
-      this.showToast("Nothing to redo.", 2000);
-      return;
-    }
-    this.stepHistory(session, session.redoStack, session.undoStack, "Redid");
-  },
-
-  clearActivePlotMeasurements(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot selected.", 2000);
-      return;
-    }
-    this.pushHistory(session, "Clear Measurements");
-    session.draft = null;
-    plot.measurements = [];
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Cleared measurements in ${plot.label}`);
-  },
-
-  resetActivePlotCalibration(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot selected.", 2000);
-      return;
-    }
-    this.pushHistory(session, "Reset Calibration");
-    plot.calibration = {};
-    plot.dirty = true;
-    this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Reset calibration for ${plot.label}`);
-  },
-
-  deleteActivePlot(reader) {
-    const session = this.sessions.get(reader);
-    const plot = this.getActivePlot(session);
-    if (!plot) {
-      this.showToast("No active plot to delete.", 2000);
-      return;
-    }
-    this.pushHistory(session, "Delete Plot");
-    const pageIndex = plot.pageIndex;
-    const label = plot.label;
-    const removeKeys = [plot.savedAreaKey, plot.recoveredStoreKey].filter(Boolean);
-    session.draft = null;
-    session.plots = session.plots.filter((p) => p.id !== plot.id);
-    if (removeKeys.length) this.removePlotsFromStoreNote(reader, removeKeys);
-    if (session.plots.length) {
-      const samePage = session.plots.find((p) => p.pageIndex === pageIndex);
-      session.activePlotId = (samePage || session.plots[session.plots.length - 1]).id;
-    } else {
-      session.activePlotId = null;
-      session.tool = "area";
-    }
-    this.renderAllOverlays(session);
-    this.updateHUD(session, `Deleted ${label} (Ctrl+Z to undo)`);
-  },
-
-  clearAllPlots(reader) {
-    const session = this.sessions.get(reader);
-    if (!session) return;
-    if (session.plots.length) this.pushHistory(session, "Clear All Plots");
-    const removeKeys = session.plots
-      .flatMap((p) => [p.savedAreaKey, p.recoveredStoreKey])
-      .filter(Boolean);
-    session.draft = null;
-    session.plots = [];
-    if (removeKeys.length) this.removePlotsFromStoreNote(reader, removeKeys);
-    session.activePlotId = null;
-    session.tool = "area";
-    this.renderAllOverlays(session);
-    this.updateHUD(session, "Cleared all plots (Ctrl+Z to undo)");
-  },
-
-  toggleRegression(reader) {
-    const session = this.sessions.get(reader);
-    if (!session) return;
-    session.regressionActive = !session.regressionActive;
-    this.renderAllOverlays(session);
-    const activePlot = this.getActivePlot(session);
-    const stats = activePlot ? this.computeSeriesStats(activePlot, activePlot.activeSeriesId, this.getConfig()) : null;
-    const msg = session.regressionActive
-      ? stats && stats.n >= 2
-        ? `Regression ON (${stats.seriesName}, n=${stats.n})`
-        : "Regression ON (add 2+ points in a series to display)"
-      : "Regression overlay OFF";
-    this.updateHUD(session, msg);
   }
 });

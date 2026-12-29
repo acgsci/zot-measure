@@ -1,0 +1,482 @@
+/* global Zotero, ZotMeasurePlugin, TOOL_LABELS */
+// Session, plot, series, and undo/redo history actions
+
+Object.assign(ZotMeasurePlugin, {
+  closeAllMenus(session) {
+    if (!session) return;
+    if (session.cursorMenuMode) this.closeCursorMenu(session);
+    this.closeHudPopover(session);
+  },
+
+  selectTool(session, key) {
+    if (!session) return;
+    this.closeAllMenus(session);
+    if (key !== "area" && !this.getActivePlot(session)) {
+      session.tool = "area";
+      session.draft = null;
+      this.updateHUD(session, "Select a Plot Area first (click 2 corners)");
+      return;
+    }
+    if (session.tool === key) {
+      session.tool = null;
+      session.draft = null;
+      session.selectedTarget = null;
+      this.renderAllOverlays(session);
+      this.updateHUD(session, `${TOOL_LABELS[key] || key} deselected`);
+      return;
+    }
+    session.tool = key;
+    session.draft = null;
+    if (key !== "select") session.selectedTarget = null;
+    this.renderAllOverlays(session);
+    this.updateHUD(session);
+  },
+
+  cycleActivePlot(session, delta = 1) {
+    if (!session?.plots?.length) {
+      this.showToast("No plots yet — draw a Plot Area (1).", 2200);
+      return;
+    }
+    const n = session.plots.length;
+    const curIdx = session.plots.findIndex((p) => p.id === session.activePlotId);
+    const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + n) % n;
+    const next = session.plots[nextIdx];
+    session.activePlotId = next.id;
+    session.draft = null;
+    if (session.tool === "area") {
+      session.tool = this.hasAnyCalibration(next.calibration) ? "line" : null;
+    }
+    this.renderAllOverlays(session);
+    this.updateHUD(session, `Plot ${nextIdx + 1}/${n}: ${next.label}`);
+    this.scrollToPlot(session, next);
+  },
+
+  cycleActiveSeries(session, delta = 1) {
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("Select a Plot Area first.", 2000);
+      return;
+    }
+    const config = this.getConfig();
+    this.ensurePlotSeries(plot, config);
+    const n = plot.series.length;
+    if (n <= 1) {
+      this.showToast(`Only one series (${plot.series[0].name}) in this plot.`, 2000);
+      return;
+    }
+    const curIdx = plot.series.findIndex((s) => s.id === Number(plot.activeSeriesId));
+    const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + n) % n;
+    const next = plot.series[nextIdx];
+    plot.activeSeriesId = next.id;
+    this.renderAllOverlays(session);
+    this.updateHUD(session, `Series ${nextIdx + 1}/${n}: ${next.name}`);
+  },
+
+  cycleDisplayMode(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    const order = ["smart", "all", "marks", "off"];
+    const idx = order.indexOf(session.displayMode || "smart");
+    session.displayMode = order[(idx + 1) % order.length];
+    const modeNames = {
+      smart: "Display: Smart (latest + hover labels, #n index)",
+      all: "Display: All (markers + all labels)",
+      marks: "Display: Marks only (hover to inspect)",
+      off: "Display: Off (clean underlying plot)"
+    };
+    this.renderAllOverlays(session);
+    this.updateHUD(session, modeNames[session.displayMode]);
+  },
+
+  toggleAxisGuides(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    session.axisGuidesActive = !session.axisGuidesActive;
+    if (session.hoverPageIndex != null) {
+      this.renderPageOverlay(session, session.hoverPageIndex, { draftOnly: true });
+    }
+    this.updateHUD(session, `Axis projection crosshairs: ${session.axisGuidesActive ? "ON" : "OFF"}`);
+  },
+
+  toggleLoupe(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    session.loupeActive = !session.loupeActive;
+    if (!session.loupeActive) this.hideLoupe(session);
+    this.updateHUD(session, `Magnifier Loupe: ${session.loupeActive ? "ON" : "OFF"}`);
+  },
+
+  toggleCurveSnap(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    session.curveSnapActive = !session.curveSnapActive;
+    this.updateHUD(session, `Curve Contrast Snap: ${session.curveSnapActive ? "ON" : "OFF"}`);
+  },
+
+  toggleActiveYAxis(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!session || !plot) return;
+    if (!plot.calibration?.y2Axis) {
+      this.showToast("Calibrate Secondary Y2-Axis first from the toolbar menu.", 3000);
+      return;
+    }
+    session.activeYAxis = session.activeYAxis === "y2" ? "y1" : "y2";
+    this.updateHUD(session, `Active Y-Axis: ${session.activeYAxis.toUpperCase()}`);
+  },
+
+  renameActivePlot(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("No active plot selected.", 2500);
+      return;
+    }
+
+    const newLabel = this.promptText(
+      "Plot Title",
+      "Enter a title/label for this plot (e.g., 'Fig. 2a — Stress-Strain'):",
+      plot.label
+    );
+    if (newLabel === null) return;
+    this.pushHistory(session, "Rename Plot");
+    if (newLabel.trim()) plot.label = newLabel.trim();
+
+    const newNote = this.promptText(
+      `Plot Comment Note (${plot.label})`,
+      "Optional custom note to include in this plot's saved Zotero comment (leave blank for none):",
+      plot.note || ""
+    );
+    if (newNote !== null) {
+      plot.note = newNote.trim();
+    }
+
+    plot.dirty = true;
+    this.renderPageOverlay(session, plot.pageIndex);
+    this.updateHUD(session, `Updated ${plot.label}`);
+  },
+
+  createNewPointSeries(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("Select a Plot Area first.", 2500);
+      return;
+    }
+    const config = this.getConfig();
+    this.ensurePlotSeries(plot, config);
+
+    let maxSid = 0;
+    for (const s of plot.series) {
+      if (s.id > maxSid) maxSid = s.id;
+    }
+    const nextId = maxSid + 1;
+    const defaultName = `Series ${nextId}`;
+
+    const name = this.promptText(
+      `New Point Series (${plot.label})`,
+      "Enter a name for the new point series (e.g., 'Control', 'Treated', 'Run 2'):",
+      defaultName
+    );
+    if (name === null) {
+      this.syncSeriesSelector(session);
+      return;
+    }
+
+    const cleanName = name.trim() || defaultName;
+    const color = this.getNextSeriesColor(plot, config);
+    const newSeries = { id: nextId, name: cleanName, color };
+    plot.series.push(newSeries);
+    plot.activeSeriesId = newSeries.id;
+    plot.dirty = true;
+    session.tool = "point";
+    session.draft = null;
+    this.renderAllOverlays(session);
+    this.updateHUD(session, `Created ${cleanName} (${plot.label}) — Point tool active`);
+  },
+
+  renameActiveSeries(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("No active plot selected.", 2500);
+      return;
+    }
+    const config = this.getConfig();
+    const series = this.getActiveSeries(plot, config);
+    if (!series) return;
+
+    const newName = this.promptText(
+      `Rename Point Series (${plot.label})`,
+      "Enter a new name for this point series:",
+      series.name
+    );
+    if (newName === null) return;
+    this.pushHistory(session, "Rename Series");
+    if (newName.trim()) series.name = newName.trim();
+
+    const newColor = this.promptText(
+      `Series Color (${series.name})`,
+      "Optional hex color for this series (e.g., #2ea8e5, #2e9e4f, #f59e0b):",
+      series.color
+    );
+    if (newColor !== null && /^#[0-9a-fA-F]{3,8}$/.test(newColor.trim())) {
+      series.color = newColor.trim();
+    }
+
+    plot.dirty = true;
+    this.renderPageOverlay(session, plot.pageIndex);
+    this.updateHUD(session, `Updated series "${series.name}"`);
+  },
+
+  clearActiveSeriesPoints(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("No active plot selected.", 2000);
+      return;
+    }
+    const config = this.getConfig();
+    const series = this.getActiveSeries(plot, config);
+    if (!series) return;
+    const defaultSid = plot.series[0].id;
+    const isSeriesPt = (m) => m.type === "point" && (Number(m.seriesId) || defaultSid) === series.id;
+    if (!plot.measurements.some(isSeriesPt)) {
+      this.showToast(`No points in "${series.name}" to clear.`, 2000);
+      return;
+    }
+    this.pushHistory(session, "Clear Series Points");
+    const before = plot.measurements.length;
+    plot.measurements = plot.measurements.filter((m) => !isSeriesPt(m));
+    const removed = before - plot.measurements.length;
+    plot.dirty = true;
+    this.renderPageOverlay(session, plot.pageIndex);
+    this.updateHUD(session, `Cleared ${removed} point(s) in "${series.name}"`);
+  },
+
+  deleteActiveSeries(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("No active plot selected.", 2000);
+      return;
+    }
+    const config = this.getConfig();
+    this.ensurePlotSeries(plot, config);
+    const series = this.getActiveSeries(plot, config);
+    if (!series) return;
+
+    if (plot.series.length <= 1) {
+      this.clearActiveSeriesPoints(reader);
+      return;
+    }
+
+    this.pushHistory(session, "Delete Series");
+    const defaultSid = plot.series[0].id;
+    const name = series.name;
+    plot.measurements = plot.measurements.filter(
+      (m) => !(m.type === "point" && (Number(m.seriesId) || defaultSid) === series.id)
+    );
+    plot.series = plot.series.filter((s) => s.id !== series.id);
+    plot.activeSeriesId = plot.series[0].id;
+    plot.dirty = true;
+    this.renderPageOverlay(session, plot.pageIndex);
+    this.updateHUD(session, `Deleted series "${name}"`);
+  },
+
+  pushHistory(session, label = "Action") {
+    if (!session) return;
+    try {
+      const snap = this.cloneSessionSnapshot(session);
+      session.undoStack.push({ label, snap });
+      if (session.undoStack.length > 50) session.undoStack.shift();
+      session.redoStack = [];
+    } catch (_) {
+      // Ignore serialization error
+    }
+  },
+
+  stepHistory(session, fromStack, toStack, verb) {
+    const curSnap = this.cloneSessionSnapshot(session);
+    const entry = fromStack.pop();
+    toStack.push({ label: entry.label, snap: curSnap });
+    const restored = this.deepClone(entry.snap);
+    if (verb === "Undid" && (entry.label === "Delete Plot" || entry.label === "Clear All Plots")) {
+      for (const p of restored.plots) {
+        p.dirty = true;
+        p.savedAreaKey = null;
+      }
+    }
+    session.plots = restored.plots;
+    session.activePlotId = restored.activePlotId;
+    session.nextPlotId = restored.nextPlotId;
+    session.selectedTarget = null;
+    this.renderAllOverlays(session);
+    this.updateHUD(session, `${verb}: ${entry.label}`);
+  },
+
+  undoLast(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    if (session.draft) {
+      const draftPage = session.draft.pageIndex;
+      session.draft = null;
+      this.renderPageOverlay(session, draftPage, { draftOnly: true });
+      this.updateHUD(session);
+      return;
+    }
+    if (session.undoStack?.length) {
+      this.stepHistory(session, session.undoStack, session.redoStack, "Undid");
+      return;
+    }
+    const plot = this.getActivePlot(session);
+    if (!plot || !plot.measurements.length) {
+      this.showToast("Nothing to undo.", 2000);
+      return;
+    }
+    const removed = plot.measurements.pop();
+    plot.dirty = true;
+    this.renderPageOverlay(session, plot.pageIndex);
+    this.updateHUD(session, `Undid #${removed.id} in ${plot.label}`);
+  },
+
+  redoLast(reader) {
+    const session = this.sessions.get(reader);
+    if (!session?.redoStack?.length) {
+      this.showToast("Nothing to redo.", 2000);
+      return;
+    }
+    this.stepHistory(session, session.redoStack, session.undoStack, "Redid");
+  },
+
+  clearActivePlotMeasurements(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("No active plot selected.", 2000);
+      return;
+    }
+    this.pushHistory(session, "Clear Measurements");
+    session.draft = null;
+    plot.measurements = [];
+    plot.dirty = true;
+    this.renderPageOverlay(session, plot.pageIndex);
+    this.updateHUD(session, `Cleared measurements in ${plot.label}`);
+  },
+
+  resetActivePlotCalibration(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("No active plot selected.", 2000);
+      return;
+    }
+    this.pushHistory(session, "Reset Calibration");
+    plot.calibration = {};
+    plot.dirty = true;
+    this.renderPageOverlay(session, plot.pageIndex);
+    this.updateHUD(session, `Reset calibration for ${plot.label}`);
+  },
+
+  resetDeletePlotConfirm(session) {
+    if (session?._delConfirmTimer) {
+      const win = session.viewerWin || Zotero.getMainWindow();
+      try { win?.clearTimeout?.(session._delConfirmTimer); } catch (_) {}
+      session._delConfirmTimer = null;
+    }
+    if (session) session._delConfirmPlotId = null;
+    const btn = session?.hudRefs?.delPlotBtn;
+    if (btn) {
+      btn.classList.remove("is-confirm-delete");
+      btn.textContent = "Delete Plot";
+      btn.title = "Click twice to delete active plot (Ctrl+Z to undo)";
+    }
+  },
+
+  armDeletePlotConfirm(session, plot) {
+    this.resetDeletePlotConfirm(session);
+    session._delConfirmPlotId = plot.id;
+    const btn = session?.hudRefs?.delPlotBtn;
+    if (btn) {
+      btn.classList.add("is-confirm-delete");
+      btn.textContent = "Confirm?";
+      btn.title = `Click again to delete "${plot.label}" (auto-cancels in 4s)`;
+    }
+    this.updateHUD(session, `Click "Confirm?" to delete ${plot.label}`);
+    const win = session.viewerWin || Zotero.getMainWindow();
+    if (typeof win?.setTimeout === "function") {
+      session._delConfirmTimer = win.setTimeout(() => {
+        if (session._delConfirmPlotId === plot.id) {
+          this.resetDeletePlotConfirm(session);
+          this.updateHUD(session);
+        }
+      }, 4000);
+    }
+  },
+
+  deleteActivePlot(reader) {
+    const session = this.sessions.get(reader);
+    const plot = this.getActivePlot(session);
+    if (!plot) {
+      this.showToast("No active plot to delete.", 2000);
+      return;
+    }
+    this.pushHistory(session, "Delete Plot");
+    const pageIndex = plot.pageIndex;
+    const label = plot.label;
+    const removeKeys = [plot.savedAreaKey, plot.recoveredStoreKey].filter(Boolean);
+    const annKeys = [plot.savedAreaKey].filter(Boolean);
+    session.draft = null;
+    session.plots = session.plots.filter((p) => p.id !== plot.id);
+    if (removeKeys.length) this.removePlotsFromStoreNote(reader, removeKeys);
+    if (annKeys.length && typeof this.deleteZoteroAnnotationsByKeys === "function") {
+      this.deleteZoteroAnnotationsByKeys(reader, annKeys);
+    }
+    if (session.plots.length) {
+      const samePage = session.plots.find((p) => p.pageIndex === pageIndex);
+      session.activePlotId = (samePage || session.plots[session.plots.length - 1]).id;
+    } else {
+      session.activePlotId = null;
+      session.tool = "area";
+    }
+    this.renderAllOverlays(session);
+    this.updateHUD(session, `Deleted ${label} (Ctrl+Z to undo)`);
+  },
+
+  clearAllPlots(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    if (session.plots.length) this.pushHistory(session, "Clear All Plots");
+    const removeKeys = session.plots
+      .flatMap((p) => [p.savedAreaKey, p.recoveredStoreKey])
+      .filter(Boolean);
+    const annKeys = session.plots
+      .map((p) => p.savedAreaKey)
+      .filter(Boolean);
+    session.draft = null;
+    session.plots = [];
+    if (removeKeys.length) this.removePlotsFromStoreNote(reader, removeKeys);
+    if (annKeys.length && typeof this.deleteZoteroAnnotationsByKeys === "function") {
+      this.deleteZoteroAnnotationsByKeys(reader, annKeys);
+    }
+    session.activePlotId = null;
+    session.tool = "area";
+    this.renderAllOverlays(session);
+    this.updateHUD(session, "Cleared all plots (Ctrl+Z to undo)");
+  },
+
+  toggleRegression(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    session.regressionActive = !session.regressionActive;
+    this.renderAllOverlays(session);
+    const activePlot = this.getActivePlot(session);
+    const stats = activePlot ? this.computeSeriesStats(activePlot, activePlot.activeSeriesId, this.getConfig()) : null;
+    const msg = session.regressionActive
+      ? stats && stats.n >= 2
+        ? `Regression ON (${stats.seriesName}, n=${stats.n})`
+        : "Regression ON (add 2+ points in a series to display)"
+      : "Regression overlay OFF";
+    this.updateHUD(session, msg);
+  }
+});

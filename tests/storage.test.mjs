@@ -36,7 +36,7 @@ function loadStorageModules(baseDir) {
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.0.0",
+    PLUGIN_VERSION: "1.5.1",
     SERIES_COLORS: ["#2ea8e5", "#2e9e4f", "#f59e0b"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: { debug() {} },
@@ -96,7 +96,7 @@ test("serializePlotPayload and hydratePlotPayload round-trip full plot state", (
   assert.equal(payload.format, "zot-measure-plot");
   assert.equal(payload.schemaVersion, 1);
   assert.equal(payload.pluginId, "zot-measure@acgsci.github.io");
-  assert.equal(payload.pluginVersion, "1.0.0");
+  assert.equal(payload.pluginVersion, "1.5.1");
   assert.equal(payload.pageIndex, 3);
   assert.deepEqual(Array.from(payload.rectPdf), [10.12, 20.46, 300.79, 400.11]);
   assert.equal(payload.note, 'Sample "A" > B');
@@ -147,7 +147,7 @@ test("buildStoreNoteHTML and parseStoreNoteHTML preserve HTML-special chars and 
   assert.equal(parsed.format, "zot-measure-store");
   assert.equal(parsed.schemaVersion, 1);
   assert.equal(parsed.pluginId, "zot-measure@acgsci.github.io");
-  assert.equal(parsed.pluginVersion, "1.0.0");
+  assert.equal(parsed.pluginVersion, "1.5.1");
   assert.equal(parsed.attachments.ATT123.ANN456.label, "Test <script>&\"' &amp;lt;");
   assert.equal(parsed.attachments.ATT123.ANN456.note, "a < b & c > d");
 
@@ -263,7 +263,7 @@ test("upsertPlotsInStoreNote tags child note with zot-measure-store and writes e
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.0.0",
+    PLUGIN_VERSION: "1.5.1",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -293,6 +293,259 @@ test("upsertPlotsInStoreNote tags child note with zot-measure-store and writes e
   assert.equal(env.format, "zot-measure-store");
   assert.equal(env.schemaVersion, 1);
   assert.equal(env.attachments.ATT9.ANN9.label, "Saved");
+});
+
+test("upsertPlotsInStoreNote erases existing child note when removing the last plot", async () => {
+  let erasedCount = 0;
+  let savedCount = 0;
+  const plugin = loadStorageModules(baseDir);
+  const existingHtml = plugin.buildStoreNoteHTML({
+    attachments: {
+      ATT9: {
+        ANN9: { format: "zot-measure-plot", schemaVersion: 1, updatedAt: 123, label: "Only Plot" }
+      }
+    }
+  });
+  const existingNote = {
+    _note: existingHtml,
+    getNote() { return this._note; },
+    setNote(html) { this._note = html; },
+    hasTag() { return true; },
+    addTag() {},
+    async saveTx() { savedCount++; },
+    async eraseTx() { erasedCount++; }
+  };
+  const parentItem = {
+    id: 10,
+    isAttachment: () => false,
+    isNote: () => false,
+    getNotes: () => [99]
+  };
+  const attachment = {
+    key: "ATT9",
+    libraryID: 1,
+    parentItemID: 10,
+    isPDFAttachment: () => true
+  };
+  const sandbox = {
+    ZotMeasurePlugin: plugin,
+    PLUGIN_ID: "zot-measure@acgsci.github.io",
+    PLUGIN_VERSION: "1.5.1",
+    SERIES_COLORS: ["#2ea8e5"],
+    SVG_NS: "http://www.w3.org/2000/svg",
+    Zotero: {
+      debug() {},
+      Items: {
+        getAsync: async (id) => (Array.isArray(id) ? [existingNote] : parentItem)
+      }
+    },
+    Components: {},
+    Services: {},
+    Math, Number, Array, Object, String, Boolean, Date, JSON, Infinity, NaN, isFinite
+  };
+  for (const rel of ["modules/math.js", "modules/storage.js", "modules/storage-export.js"]) {
+    const file = path.join(baseDir, rel);
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), sandbox, { filename: file });
+  }
+
+  const res = await plugin.upsertPlotsInStoreNote(attachment, {}, ["ANN9"]);
+  assert.equal(res.ok, true);
+  assert.equal(res.note, null);
+  assert.equal(erasedCount, 1);
+  assert.equal(savedCount, 0);
+});
+
+test("deleteZoteroAnnotationsByKeys erases matching annotations and skips read-only libraries", async () => {
+  const erased = [];
+  const annsByKey = {
+    ANN1: { key: "ANN1", id: 1, deleted: false, async eraseTx() { erased.push("ANN1"); } },
+    ANN2: { key: "ANN2", id: 2, deleted: true, async eraseTx() { erased.push("ANN2"); } },
+    ANN3: { key: "ANN3", id: 3, deleted: false, async eraseTx() { erased.push("ANN3"); } }
+  };
+  let currentAttachment = {
+    libraryID: 7,
+    library: { editable: true },
+    getAnnotations: () => []
+  };
+  const plugin = loadStorageModules(baseDir);
+  const sandbox = {
+    ZotMeasurePlugin: plugin,
+    PLUGIN_ID: "zot-measure@acgsci.github.io",
+    PLUGIN_VERSION: "1.5.1",
+    SERIES_COLORS: ["#2ea8e5"],
+    SVG_NS: "http://www.w3.org/2000/svg",
+    Zotero: {
+      debug() {},
+      Items: {
+        getByLibraryAndKeyAsync: async (libID, key) => (libID === 7 ? annsByKey[key] || null : null)
+      }
+    },
+    Components: {},
+    Services: {},
+    Math, Number, Array, Object, String, Boolean, Date, JSON, Infinity, NaN, isFinite
+  };
+  for (const rel of ["modules/math.js", "modules/storage.js", "modules/storage-export.js"]) {
+    const file = path.join(baseDir, rel);
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), sandbox, { filename: file });
+  }
+  plugin.resolveAttachmentForReader = async () => currentAttachment;
+
+  const deleted = await plugin.deleteZoteroAnnotationsByKeys({}, ["ANN1", "ANN2", "ANN3", "MISSING"]);
+  assert.equal(deleted, 2);
+  assert.deepEqual(erased, ["ANN1", "ANN3"]);
+
+  erased.length = 0;
+  currentAttachment = {
+    libraryID: 7,
+    library: { editable: false },
+    getAnnotations: () => []
+  };
+  const readOnlyDeleted = await plugin.deleteZoteroAnnotationsByKeys({}, ["ANN1"]);
+  assert.equal(readOnlyDeleted, 0);
+  assert.deepEqual(erased, []);
+});
+
+test("upsertPlotsInStoreNote detects tagged corrupted store note and avoids creating duplicate", async () => {
+  let savedCount = 0;
+  const corruptNote = {
+    _note: "<h1>ZotMeasure Data</h1><pre><code>{broken json</code></pre>",
+    getNote() { return this._note; },
+    hasTag(t) { return t === "zot-measure-store"; },
+    async saveTx() { savedCount++; }
+  };
+  const parentItem = {
+    id: 10,
+    isAttachment: () => false,
+    isNote: () => false,
+    getNotes: () => [42]
+  };
+  const attachment = {
+    key: "ATT9",
+    libraryID: 1,
+    parentItemID: 10,
+    isPDFAttachment: () => true
+  };
+  const plugin = loadStorageModules(baseDir);
+  const sandbox = {
+    ZotMeasurePlugin: plugin,
+    PLUGIN_ID: "zot-measure@acgsci.github.io",
+    PLUGIN_VERSION: "1.5.1",
+    SERIES_COLORS: ["#2ea8e5"],
+    SVG_NS: "http://www.w3.org/2000/svg",
+    Zotero: {
+      debug() {},
+      Item: function () { throw new Error("Should not create duplicate note"); },
+      Items: {
+        getAsync: async (id) => (Array.isArray(id) ? [corruptNote] : parentItem)
+      }
+    },
+    Components: {},
+    Services: {},
+    Math, Number, Array, Object, String, Boolean, Date, JSON, Infinity, NaN, isFinite
+  };
+  for (const rel of ["modules/math.js", "modules/storage.js", "modules/storage-export.js"]) {
+    const file = path.join(baseDir, rel);
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), sandbox, { filename: file });
+  }
+
+  const res = await plugin.upsertPlotsInStoreNote(attachment, {
+    ANN1: { format: "zot-measure-plot", schemaVersion: 1, updatedAt: Date.now(), label: "New" }
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "corrupt_store");
+  assert.equal(savedCount, 0);
+});
+
+test("upsertPlotsInStoreNote overwrites poisoned far-future updatedAt timestamp", async () => {
+  const savedNotes = [];
+  const plugin = loadStorageModules(baseDir);
+  const futureTs = Date.now() + 1000 * 60 * 60 * 24 * 365;
+  const existingHtml = plugin.buildStoreNoteHTML({
+    attachments: {
+      ATT9: {
+        ANN9: { format: "zot-measure-plot", schemaVersion: 1, updatedAt: futureTs, label: "Poisoned" }
+      }
+    }
+  });
+  const existingNote = {
+    _note: existingHtml,
+    getNote() { return this._note; },
+    setNote(html) { this._note = html; },
+    hasTag() { return true; },
+    addTag() {},
+    async saveTx() { savedNotes.push(this); }
+  };
+  const parentItem = {
+    id: 10,
+    isAttachment: () => false,
+    isNote: () => false,
+    getNotes: () => [99]
+  };
+  const attachment = {
+    key: "ATT9",
+    libraryID: 1,
+    parentItemID: 10,
+    isPDFAttachment: () => true
+  };
+  const sandbox = {
+    ZotMeasurePlugin: plugin,
+    PLUGIN_ID: "zot-measure@acgsci.github.io",
+    PLUGIN_VERSION: "1.5.1",
+    SERIES_COLORS: ["#2ea8e5"],
+    SVG_NS: "http://www.w3.org/2000/svg",
+    Zotero: {
+      debug() {},
+      Items: {
+        getAsync: async (id) => (Array.isArray(id) ? [existingNote] : parentItem)
+      }
+    },
+    Components: {},
+    Services: {},
+    Math, Number, Array, Object, String, Boolean, Date, JSON, Infinity, NaN, isFinite
+  };
+  for (const rel of ["modules/math.js", "modules/storage.js", "modules/storage-export.js"]) {
+    const file = path.join(baseDir, rel);
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), sandbox, { filename: file });
+  }
+
+  const res = await plugin.upsertPlotsInStoreNote(attachment, {
+    ANN9: { format: "zot-measure-plot", schemaVersion: 1, updatedAt: Date.now(), label: "Recovered" }
+  });
+  assert.equal(res.ok, true);
+  assert.equal(savedNotes.length, 1);
+  const env = plugin.extractStoreNoteEnvelope(savedNotes[0].getNote());
+  assert.equal(env.attachments.ATT9.ANN9.label, "Recovered");
+});
+
+test("hydratePlotPayload rejects non-finite calibration endpoints and measurement points", () => {
+  const hydrated = P.hydratePlotPayload(
+    {
+      format: "zot-measure-plot",
+      schemaVersion: 1,
+      pageIndex: 0,
+      rectPdf: [0, 0, 100, 100],
+      cal: {
+        scaleBar: { p1: [0, "NaN"], p2: [10, 0], knownLength: 5, unit: "m" },
+        xAxis: { p1: [0, 0], p2: [Infinity, 0], v1: 0, v2: 10, unit: "s", mode: "linear" },
+        yAxis: { p1: [0, 0], p2: [0, 100], v1: 0, v2: 100, unit: "V", mode: "linear" }
+      },
+      m: [
+        { id: 1, t: "point", pts: [[10, "NaN"]] },
+        { id: 2, t: "line", pts: [[10, 20], [Infinity, 30]] },
+        { id: 3, t: "angle", pts: [[0, 0], [10, 0], [NaN, 10]] },
+        { id: 4, t: "point", pts: [[25, 35]] },
+        { id: -5, t: "line", pts: [[0, 0], [10, 10]] }
+      ]
+    },
+    { config: CFG }
+  );
+  assert.equal(hydrated.calibration.scaleBar, undefined);
+  assert.equal(hydrated.calibration.xAxis, undefined);
+  assert.ok(hydrated.calibration.yAxis);
+  assert.equal(hydrated.measurements.length, 2);
+  assert.equal(hydrated.measurements[0].id, 4);
+  assert.deepEqual(Array.from(hydrated.measurements[0].points, (p) => Array.from(p)), [[25, 35]]);
+  assert.equal(hydrated.measurements[1].id, 0);
 });
 
 test("hydratePlotPayload rejects malformed homography, polar, and ternary calibrations", () => {
@@ -357,6 +610,35 @@ test("buildPlotSVG escapes color attribute values", () => {
   assert.ok(svg.includes("&quot;"));
 });
 
+test("buildPlotSVG renders calibration guides and angle arcs with degree labels", () => {
+  const plot = {
+    rectPdf: [0, 0, 200, 150],
+    calibration: {
+      scaleBar: { p1: [10, 10], p2: [110, 10], knownLength: 50, unit: "um", unitsPerPt: 0.5 },
+      xAxis: { p1: [0, 0], p2: [200, 0], v1: 0, v2: 10, unit: "s", mode: "linear" },
+      yAxis: { p1: [0, 0], p2: [0, 150], v1: 0, v2: 100, unit: "V", mode: "linear" }
+    },
+    series: [{ id: 1, name: "S1", color: "#2ea8e5" }],
+    measurements: [
+      { id: 1, pageIndex: 0, type: "angle", points: [[120, 40], [60, 40], [60, 100]] }
+    ]
+  };
+  const svg = P.buildPlotSVG(plot, {
+    saveColor: "#2ea8e5",
+    lineColor: "#2ea8e5",
+    lineWidth: 2,
+    decimalPlaces: 2,
+    showCalibLines: true
+  });
+  assert.ok(svg.includes("<title>"));
+  assert.ok(svg.includes('stroke-opacity="0.45"'));
+  assert.ok(svg.includes("Scale: 50 um"));
+  assert.ok(svg.includes("X: 0→10 s"));
+  assert.ok(svg.includes("Y: 0→100 V"));
+  assert.ok(svg.includes("<path d=\"M "));
+  assert.ok(svg.includes("90°"));
+});
+
 test("buildPlotComment formats csv, tsv, and prose cleanly", () => {
   const plot = {
     id: 1,
@@ -378,7 +660,7 @@ test("buildPlotComment formats csv, tsv, and prose cleanly", () => {
   };
   const csvOut = P.buildPlotComment(plot, { ...CFG, commentFormat: "csv", showDeltaXY: true, showAngle: true }, { embedData: false });
   assert.ok(csvOut.includes("[Control] (x: s, y: V)"));
-  assert.ok(csvOut.includes("x, y\n1, 20\n3, 60"));
+  assert.ok(csvOut.includes("x,y\n1,20\n3,60"));
   assert.ok(csvOut.includes("OLS: y=20x+0, R²=1"));
   assert.ok(csvOut.includes("[Lines] (dX: s, dY: V, angle: deg)"));
   assert.ok(!csvOut.includes("[zot-measure-data:"));
@@ -389,4 +671,204 @@ test("buildPlotComment formats csv, tsv, and prose cleanly", () => {
   const proseOut = P.buildPlotComment(plot, { ...CFG, commentFormat: "prose", showDeltaXY: true, showAngle: true }, { embedData: true });
   assert.ok(proseOut.includes("Stats [Control]:"));
   assert.ok(proseOut.includes("[zot-measure-data:"));
+});
+
+test("buildCSVExport and buildPointsCSVExport emit Option A tidy rows, BOM, and escape formulas", () => {
+  const plot = {
+    id: 1,
+    label: "Fig 1",
+    note: "=SUM(A1)",
+    pageIndex: 0,
+    rectPdf: [0, 0, 100, 100],
+    calibration: {
+      xAxis: { p1: [0, 0], p2: [100, 0], v1: -10, v2: 10, unit: "s", mode: "linear" },
+      yAxis: { p1: [0, 0], p2: [0, 100], v1: 0, v2: 100, unit: "V", mode: "linear" }
+    },
+    series: [{ id: 1, name: "Control", color: "#2ea8e5" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, pageIndex: 0, type: "point", seriesId: 1, yAxis: "y1", points: [[25, 40]] },
+      { id: 2, pageIndex: 0, type: "line", yAxis: "y1", points: [[0, 0], [50, 50]] },
+      { id: 3, pageIndex: 0, type: "angle", yAxis: "y1", points: [[10, 0], [0, 0], [0, 10]] },
+      { id: 4, pageIndex: 0, type: "circle", yAxis: "y1", points: [[50, 60], [60, 50], [40, 50]] }
+    ]
+  };
+  const csv = P.buildCSVExport([plot], { ...CFG, decimalPlaces: 2 });
+  assert.ok(csv.startsWith("\uFEFF"));
+  const lines = csv.trim().split("\n");
+  assert.equal(
+    lines[0],
+    "Plot,Page,ID,Series,Type,YAxis,X,Y,XUnit,YUnit,Distance,TotalDistance,DistanceUnit,Area_AUC,AreaUnit,DeltaX,DeltaY,AngleDeg,AngleRad,PlotNote,Calibration"
+  );
+  // 1 point + 2 line + 3 angle + 4 circle = 10 data rows + 1 header
+  assert.equal(lines.length, 11);
+  assert.ok(lines[1].includes(",1,Control,point,y1,-5,40,s,V,"));
+  assert.ok(lines[1].includes("'=SUM(A1)")); // formula guarded
+  assert.ok(lines[2].includes(",2,start,line,y1,-10,0,s,V,"));
+  assert.ok(lines[3].includes(",2,end,line,y1,0,50,s,V,"));
+  assert.ok(lines[4].includes(",3,P1,angle,y1,-8,0,s,V,"));
+  assert.ok(lines[5].includes(",3,vertex,angle,y1,-10,0,s,V,"));
+  assert.ok(lines[6].includes(",3,P2,angle,y1,-10,10,s,V,"));
+  assert.ok(lines[7].includes(",4,center,circle,y1,0,50,s,V,"));
+  assert.ok(lines[8].includes(",4,p1,circle,y1,0,60,s,V,"));
+
+  const ptsCsv = P.buildPointsCSVExport([plot], { ...CFG, decimalPlaces: 2 });
+  assert.ok(ptsCsv.startsWith("\uFEFF"));
+  const pLines = ptsCsv.trim().split("\n");
+  assert.equal(pLines[0], "Plot,Page,Series,PointID,YAxis,X,Y,XUnit,YUnit");
+  assert.equal(pLines.length, 2);
+  assert.equal(pLines[1], "Fig 1,1,Control,1,y1,-5,40,s,V");
+});
+
+test("buildCSVExport includes per-vertex segment distances and interior angles for closed polylines", () => {
+  const plot = {
+    id: 1,
+    label: "Tri",
+    note: "",
+    pageIndex: 0,
+    rectPdf: [0, 0, 100, 100],
+    calibration: {
+      scaleBar: { p1: [0, 0], p2: [1, 0], knownLength: 1, unit: "m", unitsPerPt: 1 }
+    },
+    series: [{ id: 1, name: "S1", color: "#000" }],
+    measurements: [
+      { id: 1, pageIndex: 0, type: "polyline", closed: true, points: [[0, 0], [4, 0], [4, 3], [0, 0]] }
+    ]
+  };
+  const csv = P.buildCSVExport([plot], { ...CFG, decimalPlaces: 2 });
+  const lines = csv.trim().split("\n");
+  // Duplicate closing vertex deduplicated -> 3 rows + header
+  assert.equal(lines.length, 4);
+  assert.ok(lines[1].includes(",1,v1,polyline (closed),y1,0,0,pt,pt,5,,m,"));
+  assert.ok(lines[1].includes(",36.87,0.6435,"));
+  assert.ok(lines[2].includes(",1,v2,polyline (closed),y1,4,0,pt,pt,4,,m,"));
+  assert.ok(lines[2].includes(",90,1.5708,"));
+  assert.ok(lines[3].includes(",1,v3,polyline (closed),y1,4,3,pt,pt,3,12,m,6,m²,"));
+  assert.ok(lines[3].includes(",53.13,0.9273,"));
+});
+
+test("buildCSVExport includes polar and ternary columns when present", () => {
+  const polarPlot = {
+    id: 1, label: "Polar", note: "", pageIndex: 0, rectPdf: [0, 0, 100, 100],
+    calibration: { polar: { center: [0, 0], refPt: [10, 0], rMax: 10, unit: "m", angleUnit: "deg", refAngle: 0, unitsPerPt: 1 } },
+    series: [{ id: 1, name: "S1", color: "#000" }],
+    measurements: [{ id: 1, pageIndex: 0, type: "point", seriesId: 1, points: [[0, 10]] }]
+  };
+  const ternPlot = {
+    id: 2, label: "Tern", note: "", pageIndex: 1, rectPdf: [0, 0, 100, 100],
+    calibration: { ternary: { vertices: [[0, 100], [100, 0], [0, 0]], labels: ["A", "B", "C"], scale: 100 } },
+    series: [{ id: 1, name: "S1", color: "#000" }],
+    measurements: [{ id: 1, pageIndex: 1, type: "point", seriesId: 1, points: [[0, 100]] }]
+  };
+  const csv = P.buildCSVExport([polarPlot, ternPlot], { ...CFG, decimalPlaces: 2 });
+  assert.ok(csv.includes("PolarR,PolarTheta,PolarThetaUnit,TernA,TernB,TernC"));
+  assert.ok(csv.includes(",10,90,deg,"));
+  assert.ok(csv.includes(",100,0,0,"));
+});
+
+test("buildClipboardExport formats tsv, md, and escaped latex with Option A columns", () => {
+  const plot = {
+    id: 1, label: "Fig", note: "", pageIndex: 0, rectPdf: [0, 0, 100, 100],
+    calibration: {
+      xAxis: { p1: [0, 0], p2: [100, 0], v1: 0, v2: 10, unit: "s", mode: "linear" },
+      yAxis: { p1: [0, 0], p2: [0, 100], v1: 0, v2: 100, unit: "V", mode: "linear" }
+    },
+    series: [{ id: 1, name: "A_1 {Δ°}", color: "#000" }],
+    measurements: [
+      { id: 1, pageIndex: 0, type: "point", seriesId: 1, points: [[10, 20]] },
+      { id: 2, pageIndex: 0, type: "line", points: [[0, 0], [10, 20]] }
+    ]
+  };
+  const tsv = P.buildClipboardExport(plot, { ...CFG, decimalPlaces: 2 }, "tsv");
+  assert.ok(tsv.startsWith("ID\tSeries\tType\tX (s)\tY (V)\tDistance\tTotalDistance\tArea_AUC\tDeltaX\tDeltaY\tAngleDeg\tAngleRad"));
+  assert.ok(tsv.includes("1\tA_1 {Δ°}\tpoint\t1\t20\t"));
+  assert.ok(tsv.includes("2\tstart\tline\t0\t0\t"));
+  assert.ok(tsv.includes("2\tend\tline\t1\t20\t"));
+
+  const md = P.buildClipboardExport(plot, { ...CFG, decimalPlaces: 2 }, "md");
+  assert.ok(md.includes("| ID | Series | Type | X (s) | Y (V) | Distance | TotalDistance | Area_AUC | DeltaX | DeltaY | AngleDeg | AngleRad |"));
+
+  const tex = P.buildClipboardExport(plot, { ...CFG, decimalPlaces: 2 }, "latex");
+  assert.ok(tex.startsWith("% Calibration: "));
+  assert.ok(tex.includes("A\\_1 \\{$\\Delta$$^\\circ$\\}"));
+  assert.ok(tex.includes("\\begin{tabular}{rllrrrrrrrrr}"));
+  assert.ok(P.escapeLaTeX("\\{}^~%&#$_→²").includes("\\textbackslash{}"));
+  assert.ok(P.escapeLaTeX("\\{}^~%&#$_→²").includes("\\textasciicircum{}"));
+  assert.ok(P.escapeLaTeX("\\{}^~%&#$_→²").includes("\\textasciitilde{}"));
+});
+
+test("buildMarkdownExport, buildSummaryNoteHTML, and buildJSONExport include Option A rows, stats, and envelope", () => {
+  const plot = {
+    id: 1, label: "Fig 1", note: "test", pageIndex: 0, rectPdf: [0, 0, 100, 100],
+    calibration: {
+      xAxis: { p1: [0, 0], p2: [100, 0], v1: 0, v2: 10, unit: "s", mode: "linear" },
+      yAxis: { p1: [0, 0], p2: [0, 100], v1: 0, v2: 100, unit: "V", mode: "linear" }
+    },
+    series: [{ id: 1, name: "Control", color: "#2ea8e5" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, pageIndex: 0, type: "point", seriesId: 1, points: [[10, 20]] },
+      { id: 2, pageIndex: 0, type: "point", seriesId: 1, points: [[30, 60]] }
+    ]
+  };
+  const md = P.buildMarkdownExport([plot], { ...CFG, decimalPlaces: 2 }, "Paper");
+  assert.ok(md.includes("| ID | Series | Type | X (s) | Y (V) | Distance | TotalDistance | Area_AUC | DeltaX | DeltaY | AngleDeg | AngleRad |"));
+  assert.ok(md.includes("### Series Summary Stats"));
+  assert.ok(md.includes("y = 20x + 0"));
+
+  const html = P.buildSummaryNoteHTML([plot], { ...CFG, decimalPlaces: 2 }, "Paper");
+  assert.ok(html.includes("<th>X (s)</th><th>Y (V)</th><th>Distance</th><th>TotalDistance</th>"));
+  assert.ok(html.includes("<h3>Series Summary Stats</h3>"));
+
+  const json = P.buildJSONExport([plot], { ...CFG, decimalPlaces: 2 }, "Paper");
+  assert.equal(json.format, "zot-measure-export");
+  assert.equal(json.schemaVersion, 1);
+  assert.equal(json.pluginId, "zot-measure@acgsci.github.io");
+  assert.equal(json.pluginVersion, "1.5.1");
+  assert.equal(json.plots[0].measurements[0].coords[0].x, 1);
+  assert.equal(json.plots[0].measurements[0].coords[0].y, 20);
+  assert.equal(json.plots[0].measurements[0].computed.fullComment, undefined);
+});
+
+test("standard all-calibrations fixture exports cleanly across every format", () => {
+  const fixturePath = path.join(baseDir, "tests", "fixtures", "all-calibrations-export-fixture.json");
+  const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
+  assert.equal(fixture.format, "zot-measure-export-fixture");
+  assert.equal(fixture.plots.length, 8);
+
+  const csv = P.buildCSVExport(fixture.plots, fixture.config);
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.ok(csv.includes("PolarR,PolarTheta,PolarThetaUnit,TernA,TernB,TernC"));
+  const csvLines = csv.trim().split("\n");
+  assert.ok(csvLines.length > 100, `Expected >100 tidy rows, got ${csvLines.length}`);
+  assert.ok(!csv.includes("NaN"));
+  assert.ok(!csv.includes("undefined"));
+
+  const ptsCsv = P.buildPointsCSVExport(fixture.plots, fixture.config);
+  assert.ok(ptsCsv.startsWith("\uFEFF"));
+  assert.ok(!ptsCsv.includes("NaN"));
+
+  const md = P.buildMarkdownExport(fixture.plots, fixture.config, "All Calibrations");
+  assert.ok(md.includes("Cal 1 - Scale Bar"));
+  assert.ok(md.includes("Cal 8 - Ternary"));
+  assert.ok(!md.includes("NaN"));
+
+  const html = P.buildSummaryNoteHTML(fixture.plots, fixture.config, "All Calibrations");
+  assert.ok(html.includes("<h1>Plot Measurements — All Calibrations</h1>"));
+  assert.ok(!html.includes("NaN"));
+
+  const jsonOut = P.buildJSONExport(fixture.plots, fixture.config, "All Calibrations");
+  assert.equal(jsonOut.format, "zot-measure-export");
+  assert.equal(jsonOut.plots.length, 8);
+  assert.equal(jsonOut.pluginVersion, "1.5.1");
+
+  for (const plot of fixture.plots) {
+    for (const fmt of ["tsv", "md", "latex"]) {
+      const clip = P.buildClipboardExport(plot, fixture.config, fmt);
+      assert.ok(clip.length > 20);
+      assert.ok(!clip.includes("NaN"), `NaN in ${fmt} for ${plot.label}`);
+    }
+    const svg = P.buildPlotSVG(plot, fixture.config);
+    assert.ok(svg.startsWith("<svg "));
+  }
 });

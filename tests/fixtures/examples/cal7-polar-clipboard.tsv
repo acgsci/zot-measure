@@ -1,0 +1,18 @@
+ID	Series	Type	r (m)	Theta (deg)	Distance (pt)	TotalDistance (pt)	Area_AUC (pt²)	DeltaX	DeltaY	AngleDeg	AngleRad
+1	Beam_Pattern	point	7.66	45							
+2	Beam_Pattern	point	8.437	20.22							
+3	start	line	0	0							
+3	end	line	9	0	108			108	0	0	0
+4	v1	polyline	8.015	98.97							
+4	v2	polyline	7.96	132.88	55.902					143.64	2.5069
+4	v3	polyline	7.624	164.14	50.537	106.439	-14707.5	-73	-70		
+5	v1	polyline (closed)	8.986	198.94	58.728					66.96	1.1686
+5	v2	polyline (closed)	4.823	198.12	49.98					63.46	1.1076
+5	v3	polyline (closed)	8.303	231.52	60.407	169.115	1350.5			49.58	0.8654
+6	P1	angle	8.876	304.29							
+6	vertex	angle	7.364	275.19						55.18	0.963
+6	P2	angle	4.833	313.6							
+7	center	circle	8.091	327.62	24	150.796	1809.557				
+7	p1	circle	7.221	341.15							
+7	p2	circle	9.839	333.87							
+7	p3	circle	6.491	318.12							

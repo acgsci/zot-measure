@@ -1,0 +1,3500 @@
+{
+  "format": "zot-measure-export",
+  "schemaVersion": 1,
+  "pluginId": "zot-measure@acgsci.github.io",
+  "pluginVersion": "1.3.0",
+  "exportedAt": "2026-12-29T00:18:04.448Z",
+  "documentTitle": "All Calibrations Fixture",
+  "plots": [
+    {
+      "id": 1,
+      "label": "Cal 1 - Scale Bar",
+      "note": "Known 100 um bar over 200 pt (0.5 um/pt)",
+      "page": 1,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "scaleBar": {
+          "p1": [
+            80,
+            18
+          ],
+          "p2": [
+            280,
+            18
+          ],
+          "knownLength": 100,
+          "unit": "um",
+          "unitsPerPt": 0.5
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Nuclei",
+          "color": "#2ea8e5"
+        },
+        {
+          "id": 2,
+          "name": "Membrane",
+          "color": "#2e9e4f"
+        }
+      ],
+      "seriesStats": [],
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 0,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              40,
+              200
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 40,
+              "y": 200,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            }
+          ],
+          "computed": {
+            "seriesName": "Nuclei",
+            "shortLabel": "Nuclei #1 (40, 200) pt",
+            "distanceStr": "",
+            "dxStr": "40 pt",
+            "dyStr": "200 pt",
+            "angleStr": "",
+            "xVal": 40,
+            "yVal": 200,
+            "xUnit": "pt",
+            "yUnit": "pt",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 2,
+          "pageIndex": 0,
+          "type": "point",
+          "seriesId": 2,
+          "yAxis": "y1",
+          "points": [
+            [
+              82,
+              172
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 82,
+              "y": 172,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            }
+          ],
+          "computed": {
+            "seriesName": "Membrane",
+            "shortLabel": "Membrane #2 (82, 172) pt",
+            "distanceStr": "",
+            "dxStr": "82 pt",
+            "dyStr": "172 pt",
+            "angleStr": "",
+            "xVal": 82,
+            "yVal": 172,
+            "xUnit": "pt",
+            "yUnit": "pt",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 3,
+          "pageIndex": 0,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              135,
+              160
+            ],
+            [
+              220,
+              220
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 135,
+              "y": 160,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 220,
+              "y": 220,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#3 d=52.022 um | ΔX=42.5 um | ΔY=30 um | θ=35.2°",
+            "distanceStr": "52.022 um",
+            "dxStr": "42.5 um",
+            "dyStr": "30 um",
+            "angleStr": "35.2°",
+            "distanceVal": 52.02163011671203,
+            "distanceUnit": "um",
+            "dxVal": 42.5,
+            "dyVal": 30,
+            "xUnit": "um",
+            "yUnit": "um",
+            "angleDeg": 35.21759296819272,
+            "angleRad": 0.6146629519221656,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 4,
+          "pageIndex": 0,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              255,
+              160
+            ],
+            [
+              295,
+              225
+            ],
+            [
+              335,
+              180
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 255,
+              "y": 160,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 295,
+              "y": 225,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 335,
+              "y": 180,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            }
+          ],
+          "computed": {
+            "isClosed": false,
+            "areaVal": 15800,
+            "areaUnit": "pt²",
+            "areaStr": "AUC=15800 pt²",
+            "aucVal": 15800,
+            "aucUnit": "pt²",
+            "shortLabel": "#4 L=68.265 um | AUC=15800 pt²",
+            "distanceStr": "68.265 um",
+            "distanceVal": 68.26483025316512,
+            "distanceUnit": "um",
+            "dxStr": "40 um",
+            "dyStr": "10 um",
+            "dxVal": 40,
+            "dyVal": 10,
+            "angleStr": "14°",
+            "angleDeg": 14.036243467926477,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 5,
+          "pageIndex": 0,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              28,
+              52
+            ],
+            [
+              108,
+              52
+            ],
+            [
+              108,
+              112
+            ],
+            [
+              28,
+              112
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 28,
+              "y": 52,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 108,
+              "y": 52,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 108,
+              "y": 112,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 28,
+              "y": 112,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            }
+          ],
+          "computed": {
+            "isClosed": true,
+            "areaVal": 1200,
+            "areaUnit": "um²",
+            "areaStr": "1200 um²",
+            "vertexCount": 4,
+            "shortLabel": "#5 P=140 um | A=1200 um²",
+            "distanceStr": "140 um",
+            "distanceVal": 140,
+            "distanceUnit": "um",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 6,
+          "pageIndex": 0,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              220,
+              58
+            ],
+            [
+              148,
+              58
+            ],
+            [
+              190,
+              118
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 220,
+              "y": 58,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 148,
+              "y": 58,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 190,
+              "y": 118,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#6 ∠=55.01° (0.96 rad)",
+            "distanceStr": "",
+            "areaStr": "",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "55.01°",
+            "angleDeg": 55.00797980144134,
+            "angleRad": 0.960070362405688
+          }
+        },
+        {
+          "id": 7,
+          "pageIndex": 0,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              295,
+              118
+            ],
+            [
+              325,
+              88
+            ],
+            [
+              265,
+              88
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 295,
+              "y": 118,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 325,
+              "y": 88,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            },
+            {
+              "mode": "cartesian",
+              "x": 265,
+              "y": 88,
+              "xUnit": "pt",
+              "yUnit": "pt"
+            }
+          ],
+          "computed": {
+            "circleFit": {
+              "cx": 295,
+              "cy": 88,
+              "r": 30
+            },
+            "shortLabel": "#7 r=15 um | A=706.858 um²",
+            "distanceStr": "r=15 um, C=94.248 um",
+            "areaStr": "706.858 um²",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "radiusVal": 15,
+            "diameterVal": 30,
+            "circumferenceVal": 94.24777960769379,
+            "areaVal": 706.8583470577034,
+            "distanceUnit": "um",
+            "areaUnit": "um²",
+            "yAxis": "y1"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "label": "Cal 2 - Linear XY",
+      "note": "X: 0..10 s, Y: 0..100 V (linear axes)",
+      "page": 2,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "xAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            360,
+            0
+          ],
+          "v1": 0,
+          "v2": 10,
+          "unit": "s",
+          "mode": "linear"
+        },
+        "yAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            0,
+            260
+          ],
+          "v1": 0,
+          "v2": 100,
+          "unit": "V",
+          "mode": "linear"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Control",
+          "color": "#2ea8e5"
+        }
+      ],
+      "seriesStats": [
+        {
+          "seriesName": "Control",
+          "n": 2,
+          "minX": 1,
+          "maxX": 2,
+          "minY": 60,
+          "maxY": 80,
+          "meanX": 1.5,
+          "meanY": 70,
+          "slope": 20,
+          "intercept": 40,
+          "r2": 1,
+          "auc": 70
+        }
+      ],
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 1,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              36,
+              156
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1,
+              "y": 60,
+              "xUnit": "s",
+              "yUnit": "V"
+            }
+          ],
+          "computed": {
+            "seriesName": "Control",
+            "shortLabel": "Control #1 (1 s, 60 V)",
+            "distanceStr": "",
+            "dxStr": "1 s",
+            "dyStr": "60 V",
+            "angleStr": "",
+            "xVal": 1,
+            "yVal": 60,
+            "xUnit": "s",
+            "yUnit": "V",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 2,
+          "pageIndex": 1,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              72,
+              208
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 2,
+              "y": 80,
+              "xUnit": "s",
+              "yUnit": "V"
+            }
+          ],
+          "computed": {
+            "seriesName": "Control",
+            "shortLabel": "Control #2 (2 s, 80 V)",
+            "distanceStr": "",
+            "dxStr": "2 s",
+            "dyStr": "80 V",
+            "angleStr": "",
+            "xVal": 2,
+            "yVal": 80,
+            "xUnit": "s",
+            "yUnit": "V",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 3,
+          "pageIndex": 1,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              128,
+              152
+            ],
+            [
+              220,
+              224
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 3.555555555555556,
+              "y": 58.46153846153847,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 6.111111111111112,
+              "y": 86.15384615384616,
+              "xUnit": "s",
+              "yUnit": "V"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#3 ΔX=2.556 s | ΔY=27.692 V | θ=38°",
+            "distanceStr": "",
+            "dxStr": "2.556 s",
+            "dyStr": "27.692 V",
+            "angleStr": "38°",
+            "distanceVal": null,
+            "distanceUnit": "",
+            "dxVal": 2.555555555555556,
+            "dyVal": 27.692307692307693,
+            "xUnit": "s",
+            "yUnit": "V",
+            "angleDeg": 38.04704253182609,
+            "angleRad": 0.6640461628266846,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 4,
+          "pageIndex": 1,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              252,
+              160
+            ],
+            [
+              292,
+              222
+            ],
+            [
+              336,
+              178
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 7,
+              "y": 61.53846153846154,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 8.11111111111111,
+              "y": 85.38461538461539,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 9.333333333333334,
+              "y": 68.46153846153847,
+              "xUnit": "s",
+              "yUnit": "V"
+            }
+          ],
+          "computed": {
+            "isClosed": false,
+            "areaVal": 175.6410256410257,
+            "areaUnit": "s·V",
+            "areaStr": "AUC=175.641 s·V",
+            "aucVal": 175.6410256410257,
+            "aucUnit": "s·V",
+            "shortLabel": "#4 L=136 pt | AUC=175.641 s·V",
+            "distanceStr": "136 pt",
+            "distanceVal": 136.00886372720305,
+            "distanceUnit": "pt",
+            "dxStr": "2.333 s",
+            "dyStr": "6.923 V",
+            "dxVal": 2.333333333333334,
+            "dyVal": 6.923076923076927,
+            "angleStr": "12.1°",
+            "angleDeg": 12.094757077012103,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 5,
+          "pageIndex": 1,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              28,
+              36
+            ],
+            [
+              108,
+              36
+            ],
+            [
+              108,
+              96
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 0.7777777777777778,
+              "y": 13.846153846153847,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 3,
+              "y": 13.846153846153847,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 3,
+              "y": 36.92307692307693,
+              "xUnit": "s",
+              "yUnit": "V"
+            }
+          ],
+          "computed": {
+            "isClosed": true,
+            "areaVal": 25.641025641025635,
+            "areaUnit": "s·V",
+            "areaStr": "25.641 s·V",
+            "vertexCount": 3,
+            "shortLabel": "#5 P=240 pt | A=25.641 s·V",
+            "distanceStr": "240 pt",
+            "distanceVal": 240,
+            "distanceUnit": "pt",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 6,
+          "pageIndex": 1,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              148,
+              42
+            ],
+            [
+              148,
+              112
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 6.055555555555555,
+              "y": 16.153846153846153,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 4.111111111111111,
+              "y": 16.153846153846153,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 4.111111111111111,
+              "y": 43.07692307692308,
+              "xUnit": "s",
+              "yUnit": "V"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#6 ∠=90° (1.571 rad)",
+            "distanceStr": "",
+            "areaStr": "",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "90°",
+            "angleDeg": 90,
+            "angleRad": 1.5707963267948966
+          }
+        },
+        {
+          "id": 7,
+          "pageIndex": 1,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              295,
+              108
+            ],
+            [
+              325,
+              78
+            ],
+            [
+              265,
+              78
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 8.194444444444445,
+              "y": 41.53846153846154,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 9.027777777777779,
+              "y": 30,
+              "xUnit": "s",
+              "yUnit": "V"
+            },
+            {
+              "mode": "cartesian",
+              "x": 7.361111111111112,
+              "y": 30,
+              "xUnit": "s",
+              "yUnit": "V"
+            }
+          ],
+          "computed": {
+            "circleFit": {
+              "cx": 295,
+              "cy": 78,
+              "r": 30
+            },
+            "shortLabel": "#7 r=30 pt | A=2827.433 pt²",
+            "distanceStr": "r=30 pt, C=188.496 pt",
+            "areaStr": "2827.433 pt²",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "radiusVal": 30,
+            "diameterVal": 60,
+            "circumferenceVal": 188.49555921538757,
+            "areaVal": 2827.4333882308138,
+            "distanceUnit": "pt",
+            "areaUnit": "pt²",
+            "yAxis": "y1"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "label": "Cal 3 - Log10 XY",
+      "note": "X: 1..100 Hz (log10), Y: 1..1000 mV (log10)",
+      "page": 3,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "xAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            360,
+            0
+          ],
+          "v1": 1,
+          "v2": 100,
+          "unit": "Hz",
+          "mode": "log"
+        },
+        "yAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            0,
+            260
+          ],
+          "v1": 1,
+          "v2": 1000,
+          "unit": "mV",
+          "mode": "log"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Bode_Mag",
+          "color": "#a855f7"
+        }
+      ],
+      "seriesStats": [
+        {
+          "seriesName": "Bode_Mag",
+          "n": 2,
+          "minX": 1.5848931924611136,
+          "maxX": 3.1622776601683795,
+          "minY": 99.11830032024484,
+          "maxY": 279.35332579852223,
+          "meanX": 2.3735854263147464,
+          "meanY": 189.23581305938353,
+          "slope": 114.26195018913153,
+          "intercept": -81.97468669184053,
+          "r2": 0.9999999999999998,
+          "auc": 298.49763225382736
+        }
+      ],
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 2,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              36,
+              173
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1.5848931924611136,
+              "y": 99.11830032024484,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "seriesName": "Bode_Mag",
+            "shortLabel": "Bode_Mag #1 (1.585 Hz, 99.118 mV)",
+            "distanceStr": "",
+            "dxStr": "1.585 Hz",
+            "dyStr": "99.118 mV",
+            "angleStr": "",
+            "xVal": 1.5848931924611136,
+            "yVal": 99.11830032024484,
+            "xUnit": "Hz",
+            "yUnit": "mV",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 2,
+          "pageIndex": 2,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              90,
+              212
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 3.1622776601683795,
+              "y": 279.35332579852223,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "seriesName": "Bode_Mag",
+            "shortLabel": "Bode_Mag #2 (3.162 Hz, 279.353 mV)",
+            "distanceStr": "",
+            "dxStr": "3.162 Hz",
+            "dyStr": "279.353 mV",
+            "angleStr": "",
+            "xVal": 3.1622776601683795,
+            "yVal": 279.35332579852223,
+            "xUnit": "Hz",
+            "yUnit": "mV",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 3,
+          "pageIndex": 2,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              132,
+              160
+            ],
+            [
+              222,
+              224
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 5.411695265464636,
+              "y": 70.1703828670383,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 17.11328304161781,
+              "y": 384.2513346254324,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#3 ΔX=11.702 Hz (×3.162) | ΔY=314.081 mV (×5.476) | θ=35.4°",
+            "distanceStr": "",
+            "dxStr": "11.702 Hz",
+            "dyStr": "314.081 mV",
+            "angleStr": "35.4°",
+            "distanceVal": null,
+            "distanceUnit": "",
+            "dxVal": 11.701587776153172,
+            "dyVal": 314.08095175839406,
+            "xUnit": "Hz",
+            "yUnit": "mV",
+            "angleDeg": 35.41705527646743,
+            "angleRad": 0.6181442259351871,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 4,
+          "pageIndex": 2,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              252,
+              165
+            ],
+            [
+              292,
+              220
+            ],
+            [
+              336,
+              190
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 25.118864315095795,
+              "y": 80.13941241504929,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 41.90079105786669,
+              "y": 345.5107294592218,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 73.56422544596414,
+              "y": 155.706840475373,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "isClosed": false,
+            "areaVal": 11506.749569384872,
+            "areaUnit": "Hz·mV",
+            "areaStr": "AUC=11506.75 Hz·mV",
+            "aucVal": 11506.749569384872,
+            "aucUnit": "Hz·mV",
+            "shortLabel": "#4 L=121.3 pt | AUC=11506.75 Hz·mV",
+            "distanceStr": "121.3 pt",
+            "distanceVal": 121.2614603664546,
+            "distanceUnit": "pt",
+            "dxStr": "48.445 Hz",
+            "dyStr": "75.567 mV",
+            "dxVal": 48.44536113086835,
+            "dyVal": 75.56742806032372,
+            "angleStr": "16.6°",
+            "angleDeg": 16.574007756908987,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 5,
+          "pageIndex": 2,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              28,
+              38
+            ],
+            [
+              108,
+              38
+            ],
+            [
+              108,
+              108
+            ],
+            [
+              28,
+              108
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1.4307229891937576,
+              "y": 2.7444892780964256,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 3.9810717055349722,
+              "y": 2.7444892780964256,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 3.9810717055349722,
+              "y": 17.626003261754576,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 1.4307229891937576,
+              "y": 17.626003261754576,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "isClosed": true,
+            "areaVal": 37.9530500854364,
+            "areaUnit": "Hz·mV",
+            "areaStr": "37.953 Hz·mV",
+            "vertexCount": 4,
+            "shortLabel": "#5 P=300 pt | A=37.953 Hz·mV",
+            "distanceStr": "300 pt",
+            "distanceVal": 300,
+            "distanceUnit": "pt",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 6,
+          "pageIndex": 2,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              148,
+              42
+            ],
+            [
+              198,
+              112
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 16.25964693881481,
+              "y": 3.052216843234688,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 6.6408278506348415,
+              "y": 3.052216843234688,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 12.589254117941675,
+              "y": 19.602329826462782,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#6 ∠=54.46° (0.951 rad)",
+            "distanceStr": "",
+            "areaStr": "",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "54.46°",
+            "angleDeg": 54.46232220802562,
+            "angleRad": 0.9505468408120752
+          }
+        },
+        {
+          "id": 7,
+          "pageIndex": 2,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              295,
+              112
+            ],
+            [
+              327,
+              80
+            ],
+            [
+              263,
+              80
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 43.540046536566486,
+              "y": 19.602329826462782,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 65.56418494179789,
+              "y": 8.37677640068292,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 28.91419536579678,
+              "y": 8.37677640068292,
+              "xUnit": "Hz",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "circleFit": {
+              "cx": 295,
+              "cy": 80,
+              "r": 32
+            },
+            "shortLabel": "#7 r=32 pt | A=3216.991 pt²",
+            "distanceStr": "r=32 pt, C=201.062 pt",
+            "areaStr": "3216.991 pt²",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "radiusVal": 32,
+            "diameterVal": 64,
+            "circumferenceVal": 201.06192982974676,
+            "areaVal": 3216.990877275948,
+            "distanceUnit": "pt",
+            "areaUnit": "pt²",
+            "yAxis": "y1"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "label": "Cal 4 - Natural Log (ln) XY",
+      "note": "X: 1..e^2 s (ln), Y: 1..e^3 kPa (ln)",
+      "page": 4,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "xAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            360,
+            0
+          ],
+          "v1": 1,
+          "v2": 7.389056,
+          "unit": "s",
+          "mode": "ln"
+        },
+        "yAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            0,
+            260
+          ],
+          "v1": 1,
+          "v2": 20.085537,
+          "unit": "kPa",
+          "mode": "ln"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Decay",
+          "color": "#06b6d4"
+        }
+      ],
+      "seriesStats": [
+        {
+          "seriesName": "Decay",
+          "n": 2,
+          "minX": 1.2628023413212692,
+          "maxX": 1.630503537159718,
+          "minY": 6.711658952535005,
+          "maxY": 11.950453577479102,
+          "meanX": 1.4466529392404937,
+          "meanY": 9.331056265007053,
+          "slope": -14.247423408559662,
+          "intercept": 29.9421332156037,
+          "r2": 1,
+          "auc": 3.4310405470789433
+        }
+      ],
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 3,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              42,
+              215
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1.2628023413212692,
+              "y": 11.950453577479102,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            }
+          ],
+          "computed": {
+            "seriesName": "Decay",
+            "shortLabel": "Decay #1 (1.263 s, 11.95 kPa)",
+            "distanceStr": "",
+            "dxStr": "1.263 s",
+            "dyStr": "11.95 kPa",
+            "angleStr": "",
+            "xVal": 1.2628023413212692,
+            "yVal": 11.950453577479102,
+            "xUnit": "s",
+            "yUnit": "kPa",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 2,
+          "pageIndex": 3,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              88,
+              165
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1.630503537159718,
+              "y": 6.711658952535005,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            }
+          ],
+          "computed": {
+            "seriesName": "Decay",
+            "shortLabel": "Decay #2 (1.631 s, 6.712 kPa)",
+            "distanceStr": "",
+            "dxStr": "1.631 s",
+            "dyStr": "6.712 kPa",
+            "angleStr": "",
+            "xVal": 1.630503537159718,
+            "yVal": 6.711658952535005,
+            "xUnit": "s",
+            "yUnit": "kPa",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 3,
+          "pageIndex": 3,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              132,
+              220
+            ],
+            [
+              220,
+              155
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 2.082009073857395,
+              "y": 12.660178823527733,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 3.394723159323112,
+              "y": 5.980245022237085,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#3 ΔX=1.313 s (×1.631) | ΔY=-6.68 kPa (×0.472) | θ=-36.5°",
+            "distanceStr": "",
+            "dxStr": "1.313 s",
+            "dyStr": "-6.68 kPa",
+            "angleStr": "-36.5°",
+            "distanceVal": null,
+            "distanceUnit": "",
+            "dxVal": 1.3127140854657169,
+            "dyVal": -6.679933801290648,
+            "xUnit": "s",
+            "yUnit": "kPa",
+            "angleDeg": -36.45092317958131,
+            "angleRad": -0.6361886248752141,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 4,
+          "pageIndex": 3,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              252,
+              220
+            ],
+            [
+              292,
+              180
+            ],
+            [
+              336,
+              158
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 4.05519992883867,
+              "y": 12.660178823527733,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 5.064331837171946,
+              "y": 7.97987765244713,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 6.466704669886303,
+              "y": 6.1908780438490165,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            }
+          ],
+          "computed": {
+            "isClosed": false,
+            "areaVal": 20.350611193612522,
+            "areaUnit": "s·kPa",
+            "areaStr": "AUC=20.351 s·kPa",
+            "aucVal": 20.350611193612522,
+            "aucUnit": "s·kPa",
+            "shortLabel": "#4 L=105.8 pt | AUC=20.351 s·kPa",
+            "distanceStr": "105.8 pt",
+            "distanceVal": 105.76203799991919,
+            "distanceUnit": "pt",
+            "dxStr": "2.412 s",
+            "dyStr": "-6.469 kPa",
+            "dxVal": 2.411504741047633,
+            "dyVal": -6.469300779678717,
+            "angleStr": "-36.4°",
+            "angleDeg": -36.43085812016236,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 5,
+          "pageIndex": 3,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              28,
+              38
+            ],
+            [
+              108,
+              38
+            ],
+            [
+              68,
+              108
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1.1683068389832911,
+              "y": 1.550320275623064,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 1.8221187930717095,
+              "y": 1.550320275623064,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 1.4590386723406814,
+              "y": 3.476944350075178,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            }
+          ],
+          "computed": {
+            "isClosed": true,
+            "areaVal": 0.5438050416648796,
+            "areaUnit": "s·kPa",
+            "areaStr": "0.544 s·kPa",
+            "vertexCount": 3,
+            "shortLabel": "#5 P=241.2 pt | A=0.544 s·kPa",
+            "distanceStr": "241.2 pt",
+            "distanceVal": 241.24515496597098,
+            "distanceUnit": "pt",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 6,
+          "pageIndex": 3,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              148,
+              42
+            ],
+            [
+              148,
+              108
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 3.3572127902074023,
+              "y": 1.6235504472673807,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 2.275550990529102,
+              "y": 1.6235504472673807,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 2.275550990529102,
+              "y": 3.476944350075178,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#6 ∠=90° (1.571 rad)",
+            "distanceStr": "",
+            "areaStr": "",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "90°",
+            "angleDeg": 90,
+            "angleRad": 1.5707963267948966
+          }
+        },
+        {
+          "id": 7,
+          "pageIndex": 3,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              295,
+              108
+            ],
+            [
+              325,
+              78
+            ],
+            [
+              265,
+              78
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 5.149444670638577,
+              "y": 3.476944350075178,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 6.083350075346989,
+              "y": 2.459603113978799,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            },
+            {
+              "mode": "cartesian",
+              "x": 4.358910811894308,
+              "y": 2.459603113978799,
+              "xUnit": "s",
+              "yUnit": "kPa"
+            }
+          ],
+          "computed": {
+            "circleFit": {
+              "cx": 295,
+              "cy": 78,
+              "r": 30
+            },
+            "shortLabel": "#7 r=30 pt | A=2827.433 pt²",
+            "distanceStr": "r=30 pt, C=188.496 pt",
+            "areaStr": "2827.433 pt²",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "radiusVal": 30,
+            "diameterVal": 60,
+            "circumferenceVal": 188.49555921538757,
+            "areaVal": 2827.4333882308138,
+            "distanceUnit": "pt",
+            "areaUnit": "pt²",
+            "yAxis": "y1"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "label": "Cal 5 - Dual-Y Axes",
+      "note": "Primary Y1 (0..5 V, left) + Secondary Y2 (0..500 mA, right)",
+      "page": 5,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "xAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            360,
+            0
+          ],
+          "v1": 0,
+          "v2": 10,
+          "unit": "s",
+          "mode": "linear"
+        },
+        "yAxis": {
+          "p1": [
+            0,
+            0
+          ],
+          "p2": [
+            0,
+            260
+          ],
+          "v1": 0,
+          "v2": 5,
+          "unit": "V",
+          "mode": "linear"
+        },
+        "y2Axis": {
+          "p1": [
+            360,
+            0
+          ],
+          "p2": [
+            360,
+            260
+          ],
+          "v1": 0,
+          "v2": 500,
+          "unit": "mA",
+          "mode": "linear"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Voltage",
+          "color": "#2ea8e5"
+        },
+        {
+          "id": 2,
+          "name": "Current",
+          "color": "#f59e0b"
+        }
+      ],
+      "seriesStats": [],
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 4,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              42,
+              185
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1.1666666666666667,
+              "y": 3.557692307692308,
+              "xUnit": "s",
+              "yUnit": "V"
+            }
+          ],
+          "computed": {
+            "seriesName": "Voltage",
+            "shortLabel": "Voltage #1 (1.167 s, 3.558 V)",
+            "distanceStr": "",
+            "dxStr": "1.167 s",
+            "dyStr": "3.558 V",
+            "angleStr": "",
+            "xVal": 1.1666666666666667,
+            "yVal": 3.557692307692308,
+            "xUnit": "s",
+            "yUnit": "V",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 2,
+          "pageIndex": 4,
+          "type": "point",
+          "seriesId": 2,
+          "yAxis": "y2",
+          "points": [
+            [
+              90,
+              215
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 2.5,
+              "y": 413.46153846153845,
+              "xUnit": "s",
+              "yUnit": "mA"
+            }
+          ],
+          "computed": {
+            "seriesName": "Current",
+            "shortLabel": "Current #2 (2.5 s, 413.462 mA) [Y2]",
+            "distanceStr": "",
+            "dxStr": "2.5 s",
+            "dyStr": "413.462 mA",
+            "angleStr": "",
+            "xVal": 2.5,
+            "yVal": 413.46153846153845,
+            "xUnit": "s",
+            "yUnit": "mA",
+            "yAxis": "y2"
+          }
+        },
+        {
+          "id": 3,
+          "pageIndex": 4,
+          "type": "line",
+          "yAxis": "y2",
+          "points": [
+            [
+              132,
+              155
+            ],
+            [
+              220,
+              218
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 3.6666666666666665,
+              "y": 298.0769230769231,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 6.111111111111112,
+              "y": 419.2307692307692,
+              "xUnit": "s",
+              "yUnit": "mA"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#3 ΔX=2.444 s | ΔY=121.154 mA | θ=35.6°",
+            "distanceStr": "",
+            "dxStr": "2.444 s",
+            "dyStr": "121.154 mA",
+            "angleStr": "35.6°",
+            "distanceVal": null,
+            "distanceUnit": "",
+            "dxVal": 2.444444444444445,
+            "dyVal": 121.15384615384613,
+            "xUnit": "s",
+            "yUnit": "mA",
+            "angleDeg": 35.599219958976164,
+            "angleRad": 0.6213235994258147,
+            "yAxis": "y2"
+          }
+        },
+        {
+          "id": 4,
+          "pageIndex": 4,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y2",
+          "points": [
+            [
+              252,
+              160
+            ],
+            [
+              294,
+              218
+            ],
+            [
+              336,
+              180
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 7,
+              "y": 307.69230769230774,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 8.166666666666666,
+              "y": 419.2307692307692,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 9.333333333333334,
+              "y": 346.15384615384613,
+              "xUnit": "s",
+              "yUnit": "mA"
+            }
+          ],
+          "computed": {
+            "isClosed": false,
+            "areaVal": 870.5128205128208,
+            "areaUnit": "s·mA",
+            "areaStr": "AUC=870.513 s·mA",
+            "aucVal": 870.5128205128208,
+            "aucUnit": "s·mA",
+            "shortLabel": "#4 L=128.2 pt | AUC=870.513 s·mA",
+            "distanceStr": "128.2 pt",
+            "distanceVal": 128.2492641938978,
+            "distanceUnit": "pt",
+            "dxStr": "2.333 s",
+            "dyStr": "38.462 mA",
+            "dxVal": 2.333333333333334,
+            "dyVal": 38.461538461538396,
+            "angleStr": "13.4°",
+            "angleDeg": 13.392497753751098,
+            "yAxis": "y2"
+          }
+        },
+        {
+          "id": 5,
+          "pageIndex": 4,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y2",
+          "points": [
+            [
+              28,
+              42
+            ],
+            [
+              108,
+              42
+            ],
+            [
+              108,
+              102
+            ],
+            [
+              28,
+              102
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 0.7777777777777778,
+              "y": 80.76923076923077,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 3,
+              "y": 80.76923076923077,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 3,
+              "y": 196.15384615384616,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 0.7777777777777778,
+              "y": 196.15384615384616,
+              "xUnit": "s",
+              "yUnit": "mA"
+            }
+          ],
+          "computed": {
+            "isClosed": true,
+            "areaVal": 256.4102564102564,
+            "areaUnit": "s·mA",
+            "areaStr": "256.41 s·mA",
+            "vertexCount": 4,
+            "shortLabel": "#5 P=280 pt | A=256.41 s·mA",
+            "distanceStr": "280 pt",
+            "distanceVal": 280,
+            "distanceUnit": "pt",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "yAxis": "y2"
+          }
+        },
+        {
+          "id": 6,
+          "pageIndex": 4,
+          "type": "angle",
+          "yAxis": "y2",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              148,
+              42
+            ],
+            [
+              186,
+              110
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 6.055555555555555,
+              "y": 80.76923076923077,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 4.111111111111111,
+              "y": 80.76923076923077,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 5.166666666666667,
+              "y": 211.53846153846155,
+              "xUnit": "s",
+              "yUnit": "mA"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#6 ∠=60.8° (1.061 rad)",
+            "distanceStr": "",
+            "areaStr": "",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "60.8°",
+            "angleDeg": 60.80251395393552,
+            "angleRad": 1.0612040619859706
+          }
+        },
+        {
+          "id": 7,
+          "pageIndex": 4,
+          "type": "circle",
+          "yAxis": "y2",
+          "points": [
+            [
+              295,
+              110
+            ],
+            [
+              325,
+              80
+            ],
+            [
+              265,
+              80
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 8.194444444444445,
+              "y": 211.53846153846155,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 9.027777777777779,
+              "y": 153.84615384615387,
+              "xUnit": "s",
+              "yUnit": "mA"
+            },
+            {
+              "mode": "cartesian",
+              "x": 7.361111111111112,
+              "y": 153.84615384615387,
+              "xUnit": "s",
+              "yUnit": "mA"
+            }
+          ],
+          "computed": {
+            "circleFit": {
+              "cx": 295,
+              "cy": 80,
+              "r": 30
+            },
+            "shortLabel": "#7 r=30 pt | A=2827.433 pt²",
+            "distanceStr": "r=30 pt, C=188.496 pt",
+            "areaStr": "2827.433 pt²",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "radiusVal": 30,
+            "diameterVal": 60,
+            "circumferenceVal": 188.49555921538757,
+            "areaVal": 2827.4333882308138,
+            "distanceUnit": "pt",
+            "areaUnit": "pt²",
+            "yAxis": "y2"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "label": "Cal 6 - 4-Pt Homography",
+      "note": "Perspective-skewed quad -> [0,0]..[10,100] (s, mV)",
+      "page": 6,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "homography": {
+          "srcPts": [
+            [
+              18,
+              18
+            ],
+            [
+              342,
+              18
+            ],
+            [
+              298,
+              242
+            ],
+            [
+              62,
+              242
+            ]
+          ],
+          "dstPts": [
+            [
+              0,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              10,
+              100
+            ],
+            [
+              0,
+              100
+            ]
+          ],
+          "H": [
+            0.03020496,
+            -0.00593312,
+            -0.4368932,
+            0,
+            0.31823085,
+            -5.72815534,
+            0,
+            -0.00118662
+          ],
+          "xUnit": "s",
+          "yUnit": "mV"
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Warped",
+          "color": "#ec4899"
+        }
+      ],
+      "seriesStats": [
+        {
+          "seriesName": "Warped",
+          "n": 2,
+          "minX": 1.7104331168455942,
+          "maxX": 2.7803363320466334,
+          "minY": 68.09254810498167,
+          "maxY": 82.48766583503082,
+          "meanX": 2.245384724446114,
+          "meanY": 75.29010697000625,
+          "slope": 13.454598065998193,
+          "intercept": 45.07935799905168,
+          "r2": 0.9999999999999999,
+          "auc": 80.55312752003987
+        }
+      ],
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 5,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              95,
+              185
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1.7104331168455942,
+              "y": 68.09254810498167,
+              "xUnit": "s",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "seriesName": "Warped",
+            "shortLabel": "Warped #1 (1.71 s, 68.093 mV)",
+            "distanceStr": "",
+            "dxStr": "1.71 s",
+            "dyStr": "68.093 mV",
+            "angleStr": "",
+            "xVal": 1.7104331168455942,
+            "yVal": 68.09254810498167,
+            "xUnit": "s",
+            "yUnit": "mV",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 2,
+          "pageIndex": 5,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              125,
+              212
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 2.7803363320466334,
+              "y": 82.48766583503082,
+              "xUnit": "s",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "seriesName": "Warped",
+            "shortLabel": "Warped #2 (2.78 s, 82.488 mV)",
+            "distanceStr": "",
+            "dxStr": "2.78 s",
+            "dyStr": "82.488 mV",
+            "angleStr": "",
+            "xVal": 2.7803363320466334,
+            "yVal": 82.48766583503082,
+            "xUnit": "s",
+            "yUnit": "mV",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 3,
+          "pageIndex": 5,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              155,
+              158
+            ],
+            [
+              218,
+              218
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 4.070628293389244,
+              "y": 54.83267582674633,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 6.5483038534508395,
+              "y": 85.8555566604962,
+              "xUnit": "s",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#3 ΔX=2.478 s | ΔY=31.023 mV | θ=43.6°",
+            "distanceStr": "",
+            "dxStr": "2.478 s",
+            "dyStr": "31.023 mV",
+            "angleStr": "43.6°",
+            "distanceVal": null,
+            "distanceUnit": "",
+            "dxVal": 2.477675560061596,
+            "dyVal": 31.022880833749873,
+            "xUnit": "s",
+            "yUnit": "mV",
+            "angleDeg": 43.602818972703616,
+            "angleRad": 0.7610127542247297,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 4,
+          "pageIndex": 5,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              235,
+              160
+            ],
+            [
+              262,
+              212
+            ],
+            [
+              286,
+              175
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 7.050593180839675,
+              "y": 55.77892220710277,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 8.309301298696578,
+              "y": 82.48766583503082,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 9.040835750746362,
+              "y": 63.05645155529528,
+              "xUnit": "s",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "isClosed": false,
+            "areaVal": 140.25390648060574,
+            "areaUnit": "s·mV",
+            "areaStr": "AUC=140.254 s·mV",
+            "aucVal": 140.25390648060574,
+            "aucUnit": "s·mV",
+            "shortLabel": "#4 L=102.7 pt | AUC=140.254 s·mV",
+            "distanceStr": "102.7 pt",
+            "distanceVal": 102.6939624435609,
+            "distanceUnit": "pt",
+            "dxStr": "1.99 s",
+            "dyStr": "7.278 mV",
+            "dxVal": 1.9902425699066875,
+            "dyVal": 7.277529348192516,
+            "angleStr": "16.4°",
+            "angleDeg": 16.389540334034784,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 5,
+          "pageIndex": 5,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              56,
+              40
+            ],
+            [
+              126,
+              40
+            ],
+            [
+              116,
+              104
+            ],
+            [
+              64,
+              104
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 1.067949782853169,
+              "y": 7.349942196361877,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 3.2876548394222067,
+              "y": 7.349942196361877,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 2.79473121072401,
+              "y": 31.220759539175102,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 1.0029526181133945,
+              "y": 31.220759539175102,
+              "xUnit": "s",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "isClosed": true,
+            "areaVal": 47.87869673162468,
+            "areaUnit": "s·mV",
+            "areaStr": "47.879 s·mV",
+            "vertexCount": 4,
+            "shortLabel": "#5 P=251.3 pt | A=47.879 s·mV",
+            "distanceStr": "251.3 pt",
+            "distanceVal": 251.27460094919496,
+            "distanceUnit": "pt",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 6,
+          "pageIndex": 5,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              218,
+              42
+            ],
+            [
+              150,
+              42
+            ],
+            [
+              186,
+              106
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 6.207991151319086,
+              "y": 8.038145791481696,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 4.046320439938471,
+              "y": 8.038145791481696,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 5.207302048179545,
+              "y": 32.033549744578664,
+              "xUnit": "s",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#6 ∠=60.64° (1.058 rad)",
+            "distanceStr": "",
+            "areaStr": "",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "60.64°",
+            "angleDeg": 60.64224645720873,
+            "angleRad": 1.0584068664841588
+          }
+        },
+        {
+          "id": 7,
+          "pageIndex": 5,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              272,
+              102
+            ],
+            [
+              298,
+              76
+            ],
+            [
+              246,
+              76
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "cartesian",
+              "x": 8.161507726430353,
+              "y": 30.412358465884346,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 8.917473327160076,
+              "y": 20.286927694724678,
+              "xUnit": "s",
+              "yUnit": "mV"
+            },
+            {
+              "mode": "cartesian",
+              "x": 7.191128219120314,
+              "y": 20.286927694724678,
+              "xUnit": "s",
+              "yUnit": "mV"
+            }
+          ],
+          "computed": {
+            "circleFit": {
+              "cx": 272,
+              "cy": 76,
+              "r": 26
+            },
+            "shortLabel": "#7 r=26 pt | A=2123.717 pt²",
+            "distanceStr": "r=26 pt, C=163.363 pt",
+            "areaStr": "2123.717 pt²",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "radiusVal": 26,
+            "diameterVal": 52,
+            "circumferenceVal": 163.36281798666926,
+            "areaVal": 2123.7166338267,
+            "distanceUnit": "pt",
+            "areaUnit": "pt²",
+            "yAxis": "y1"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "label": "Cal 7 - Polar",
+      "note": "Center (180,130), refPt (300,130), rMax=10 m, deg",
+      "page": 7,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "polar": {
+          "center": [
+            180,
+            130
+          ],
+          "refPt": [
+            300,
+            130
+          ],
+          "rMax": 10,
+          "unit": "m",
+          "angleUnit": "deg",
+          "refAngle": 0,
+          "unitsPerPt": 0.0833333333
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Beam_Pattern",
+          "color": "#06b6d4"
+        }
+      ],
+      "seriesStats": [
+        {
+          "seriesName": "Beam_Pattern",
+          "n": 2,
+          "minX": 245,
+          "maxX": 275,
+          "minY": 165,
+          "maxY": 195,
+          "meanX": 260,
+          "meanY": 180,
+          "slope": -1,
+          "intercept": 440,
+          "r2": 1,
+          "auc": 5400
+        }
+      ],
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 6,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              245,
+              195
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "polar",
+              "r": 7.660323459790137,
+              "theta": 45,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            }
+          ],
+          "computed": {
+            "seriesName": "Beam_Pattern",
+            "shortLabel": "Beam_Pattern #1 (r=7.66 m, θ=45°)",
+            "distanceStr": "",
+            "dxStr": "245 pt",
+            "dyStr": "195 pt",
+            "angleStr": "",
+            "xVal": 245,
+            "yVal": 195,
+            "xUnit": "pt",
+            "yUnit": "pt",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 2,
+          "pageIndex": 6,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              275,
+              165
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "polar",
+              "r": 8.43685696800717,
+              "theta": 20.22485943116807,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            }
+          ],
+          "computed": {
+            "seriesName": "Beam_Pattern",
+            "shortLabel": "Beam_Pattern #2 (r=8.437 m, θ=20.2°)",
+            "distanceStr": "",
+            "dxStr": "275 pt",
+            "dyStr": "165 pt",
+            "angleStr": "",
+            "xVal": 275,
+            "yVal": 165,
+            "xUnit": "pt",
+            "yUnit": "pt",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 3,
+          "pageIndex": 6,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              180,
+              130
+            ],
+            [
+              288,
+              130
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "polar",
+              "r": 0,
+              "theta": 0,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 8.999999996400001,
+              "theta": 0,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#3 d=108 pt | ΔX=108 pt | ΔY=0 pt | θ=0°",
+            "distanceStr": "108 pt",
+            "dxStr": "108 pt",
+            "dyStr": "0 pt",
+            "angleStr": "0°",
+            "distanceVal": 108,
+            "distanceUnit": "pt",
+            "dxVal": 108,
+            "dyVal": 0,
+            "xUnit": "pt",
+            "yUnit": "pt",
+            "angleDeg": 0,
+            "angleRad": 0,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 4,
+          "pageIndex": 6,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              165,
+              225
+            ],
+            [
+              115,
+              200
+            ],
+            [
+              92,
+              155
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "polar",
+              "r": 8.01474335582383,
+              "theta": 98.97262661489643,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 7.960405486208672,
+              "theta": 132.87890360333853,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 7.6235198897268655,
+              "theta": 164.14063373339428,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            }
+          ],
+          "computed": {
+            "isClosed": false,
+            "areaVal": -14707.5,
+            "areaUnit": "pt²",
+            "areaStr": "AUC=-14707.5 pt²",
+            "aucVal": -14707.5,
+            "aucUnit": "pt²",
+            "shortLabel": "#4 L=106.439 pt | AUC=-14707.5 pt²",
+            "distanceStr": "106.439 pt",
+            "distanceVal": 106.43881451146785,
+            "distanceUnit": "pt",
+            "dxStr": "-73 pt",
+            "dyStr": "-70 pt",
+            "dxVal": -73,
+            "dyVal": -70,
+            "angleStr": "-136.2°",
+            "angleDeg": -136.20183306445213,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 5,
+          "pageIndex": 6,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              78,
+              95
+            ],
+            [
+              125,
+              112
+            ],
+            [
+              118,
+              52
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "polar",
+              "r": 8.98648676512901,
+              "theta": 198.93900426024004,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 4.822545430147745,
+              "theta": 198.12186024790137,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 8.303279134732788,
+              "theta": 231.51980175165696,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            }
+          ],
+          "computed": {
+            "isClosed": true,
+            "areaVal": 1350.5,
+            "areaUnit": "pt²",
+            "areaStr": "1350.5 pt²",
+            "vertexCount": 3,
+            "shortLabel": "#5 P=169.115 pt | A=1350.5 pt²",
+            "distanceStr": "169.115 pt",
+            "distanceVal": 169.11513668065913,
+            "distanceUnit": "pt",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 6,
+          "pageIndex": 6,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              240,
+              42
+            ],
+            [
+              188,
+              42
+            ],
+            [
+              220,
+              88
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "polar",
+              "r": 8.875684633579292,
+              "theta": 304.286876977209,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 7.363574008512745,
+              "theta": 275.19442890773485,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 4.8333333314,
+              "theta": 313.60281897270363,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            }
+          ],
+          "computed": {
+            "shortLabel": "#6 ∠=55.18° (0.963 rad)",
+            "distanceStr": "",
+            "areaStr": "",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "55.18°",
+            "angleDeg": 55.175510843043206,
+            "angleRad": 0.9629943306809361
+          }
+        },
+        {
+          "id": 7,
+          "pageIndex": 6,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              262,
+              102
+            ],
+            [
+              286,
+              78
+            ],
+            [
+              238,
+              78
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "polar",
+              "r": 7.2207263379232,
+              "theta": 341.14684123558095,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 9.838981424828035,
+              "theta": 333.86899945506144,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            },
+            {
+              "mode": "polar",
+              "r": 6.491447362120236,
+              "theta": 318.1221304621157,
+              "rUnit": "m",
+              "thetaUnit": "deg"
+            }
+          ],
+          "computed": {
+            "circleFit": {
+              "cx": 262,
+              "cy": 78,
+              "r": 24
+            },
+            "shortLabel": "#7 r=24 pt | A=1809.557 pt²",
+            "distanceStr": "r=24 pt, C=150.796 pt",
+            "areaStr": "1809.557 pt²",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "radiusVal": 24,
+            "diameterVal": 48,
+            "circumferenceVal": 150.79644737231007,
+            "areaVal": 1809.5573684677208,
+            "distanceUnit": "pt",
+            "areaUnit": "pt²",
+            "yAxis": "y1"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "label": "Cal 8 - Ternary",
+      "note": "Equilateral triangle A(180,238), B(52,22), C(308,22), sum=100",
+      "page": 8,
+      "rectPdf": [
+        0,
+        0,
+        360,
+        260
+      ],
+      "calibration": {
+        "ternary": {
+          "vertices": [
+            [
+              180,
+              238
+            ],
+            [
+              52,
+              22
+            ],
+            [
+              308,
+              22
+            ]
+          ],
+          "labels": [
+            "A",
+            "B",
+            "C"
+          ],
+          "scale": 100
+        }
+      },
+      "series": [
+        {
+          "id": 1,
+          "name": "Alloy",
+          "color": "#84cc16"
+        }
+      ],
+      "seriesStats": [
+        {
+          "seriesName": "Alloy",
+          "n": 2,
+          "minX": 180,
+          "maxX": 196,
+          "minY": 178,
+          "maxY": 206,
+          "meanX": 188,
+          "meanY": 192,
+          "slope": -1.75,
+          "intercept": 521,
+          "r2": 1,
+          "auc": 3072
+        }
+      ],
+      "measurements": [
+        {
+          "id": 1,
+          "pageIndex": 7,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              180,
+              206
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "ternary",
+              "a": 85.18518518518519,
+              "b": 7.4074074074074066,
+              "c": 7.4074074074074066,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            }
+          ],
+          "computed": {
+            "seriesName": "Alloy",
+            "shortLabel": "Alloy #1 (A=85.2, B=7.4, C=7.4)",
+            "distanceStr": "",
+            "dxStr": "180 pt",
+            "dyStr": "206 pt",
+            "angleStr": "",
+            "xVal": 180,
+            "yVal": 206,
+            "xUnit": "pt",
+            "yUnit": "pt",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 2,
+          "pageIndex": 7,
+          "type": "point",
+          "seriesId": 1,
+          "yAxis": "y1",
+          "points": [
+            [
+              196,
+              178
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "ternary",
+              "a": 72.22222222222221,
+              "b": 7.638888888888889,
+              "c": 20.13888888888889,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            }
+          ],
+          "computed": {
+            "seriesName": "Alloy",
+            "shortLabel": "Alloy #2 (A=72.2, B=7.6, C=20.1)",
+            "distanceStr": "",
+            "dxStr": "196 pt",
+            "dyStr": "178 pt",
+            "angleStr": "",
+            "xVal": 196,
+            "yVal": 178,
+            "xUnit": "pt",
+            "yUnit": "pt",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 3,
+          "pageIndex": 7,
+          "type": "line",
+          "yAxis": "y1",
+          "points": [
+            [
+              142,
+              134
+            ],
+            [
+              198,
+              152
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "ternary",
+              "a": 51.85185185185185,
+              "b": 38.917824074074076,
+              "c": 9.230324074074076,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 60.18518518518518,
+              "b": 12.876157407407407,
+              "c": 26.93865740740741,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            }
+          ],
+          "computed": {
+            "shortLabel": "#3 d=58.822 pt | ΔX=56 pt | ΔY=18 pt | θ=17.8°",
+            "distanceStr": "58.822 pt",
+            "dxStr": "56 pt",
+            "dyStr": "18 pt",
+            "angleStr": "17.8°",
+            "distanceVal": 58.821764679410975,
+            "distanceUnit": "pt",
+            "dxVal": 56,
+            "dyVal": 18,
+            "xUnit": "pt",
+            "yUnit": "pt",
+            "angleDeg": 17.81888891452278,
+            "angleRad": 0.31099828060554097,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 4,
+          "pageIndex": 7,
+          "type": "polyline",
+          "closed": false,
+          "yAxis": "y1",
+          "points": [
+            [
+              206,
+              128
+            ],
+            [
+              230,
+              112
+            ],
+            [
+              248,
+              86
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "ternary",
+              "a": 49.074074074074076,
+              "b": 15.306712962962962,
+              "c": 35.61921296296296,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 41.66666666666667,
+              "b": 9.635416666666668,
+              "c": 48.69791666666666,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 29.629629629629626,
+              "b": 8.622685185185185,
+              "c": 61.74768518518518,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            }
+          ],
+          "computed": {
+            "isClosed": false,
+            "areaVal": 4662,
+            "areaUnit": "pt²",
+            "areaStr": "AUC=4662 pt²",
+            "aucVal": 4662,
+            "aucUnit": "pt²",
+            "shortLabel": "#4 L=60.467 pt | AUC=4662 pt²",
+            "distanceStr": "60.467 pt",
+            "distanceVal": 60.46718680539571,
+            "distanceUnit": "pt",
+            "dxStr": "42 pt",
+            "dyStr": "-42 pt",
+            "dxVal": 42,
+            "dyVal": -42,
+            "angleStr": "-45°",
+            "angleDeg": -45,
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 5,
+          "pageIndex": 7,
+          "type": "polyline",
+          "closed": true,
+          "yAxis": "y1",
+          "points": [
+            [
+              88,
+              36
+            ],
+            [
+              134,
+              36
+            ],
+            [
+              116,
+              78
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "ternary",
+              "a": 6.481481481481481,
+              "b": 82.69675925925925,
+              "c": 10.821759259259267,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 6.481481481481481,
+              "b": 64.72800925925925,
+              "c": 28.790509259259267,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 25.925925925925924,
+              "b": 62.03703703703704,
+              "c": 12.037037037037035,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            }
+          ],
+          "computed": {
+            "isClosed": true,
+            "areaVal": 966,
+            "areaUnit": "pt²",
+            "areaStr": "966 pt²",
+            "vertexCount": 3,
+            "shortLabel": "#5 P=142.172 pt | A=966 pt²",
+            "distanceStr": "142.172 pt",
+            "distanceVal": 142.1723564916793,
+            "distanceUnit": "pt",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "yAxis": "y1"
+          }
+        },
+        {
+          "id": 6,
+          "pageIndex": 7,
+          "type": "angle",
+          "yAxis": "y1",
+          "points": [
+            [
+              208,
+              38
+            ],
+            [
+              160,
+              38
+            ],
+            [
+              186,
+              82
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "ternary",
+              "a": 7.4074074074074066,
+              "b": 35.3587962962963,
+              "c": 57.233796296296305,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 7.4074074074074066,
+              "b": 54.10879629629629,
+              "c": 38.483796296296305,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 27.77777777777778,
+              "b": 33.76736111111111,
+              "c": 38.45486111111111,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            }
+          ],
+          "computed": {
+            "shortLabel": "#6 ∠=59.42° (1.037 rad)",
+            "distanceStr": "",
+            "areaStr": "",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "59.42°",
+            "angleDeg": 59.42077312751098,
+            "angleRad": 1.037088135155635
+          }
+        },
+        {
+          "id": 7,
+          "pageIndex": 7,
+          "type": "circle",
+          "yAxis": "y1",
+          "points": [
+            [
+              252,
+              74
+            ],
+            [
+              272,
+              54
+            ],
+            [
+              232,
+              54
+            ]
+          ],
+          "coords": [
+            {
+              "mode": "ternary",
+              "a": 24.074074074074073,
+              "b": 9.837962962962964,
+              "c": 66.08796296296296,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 14.814814814814813,
+              "b": 6.6550925925925934,
+              "c": 78.5300925925926,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            },
+            {
+              "mode": "ternary",
+              "a": 14.814814814814813,
+              "b": 22.28009259259259,
+              "c": 62.905092592592595,
+              "labels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "scale": 100
+            }
+          ],
+          "computed": {
+            "circleFit": {
+              "cx": 252,
+              "cy": 54,
+              "r": 20
+            },
+            "shortLabel": "#7 r=20 pt | A=1256.637 pt²",
+            "distanceStr": "r=20 pt, C=125.664 pt",
+            "areaStr": "1256.637 pt²",
+            "dxStr": "",
+            "dyStr": "",
+            "angleStr": "",
+            "radiusVal": 20,
+            "diameterVal": 40,
+            "circumferenceVal": 125.66370614359172,
+            "areaVal": 1256.6370614359173,
+            "distanceUnit": "pt",
+            "areaUnit": "pt²",
+            "yAxis": "y1"
+          }
+        }
+      ]
+    }
+  ]
+}

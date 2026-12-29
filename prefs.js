@@ -1,4 +1,4 @@
-// Default preferences for ZotMeasure (v1.0.0)
+// Default preferences for ZotMeasure (v1.5.1)
 pref("extensions.zotMeasure.lineColor", "#2ea8e5");
 pref("extensions.zotMeasure.calibXColor", "#ff6666");
 pref("extensions.zotMeasure.calibYColor", "#5fb236");
@@ -22,7 +22,10 @@ pref("extensions.zotMeasure.loupeSize", 130);
 pref("extensions.zotMeasure.curveSnapEnabled", false);
 pref("extensions.zotMeasure.curveSnapRadiusPx", 8);
 pref("extensions.zotMeasure.aucBaseline", "0");
-pref("extensions.zotMeasure.hotkeyClose", "c");
+pref("extensions.zotMeasure.hotkeyClose", "e");
 pref("extensions.zotMeasure.hotkeyDisplay", "h");
-pref("extensions.zotMeasure.hotkeyLoupe", "l");
-pref("extensions.zotMeasure.hotkeyCurveSnap", "s");
+pref("extensions.zotMeasure.hotkeyLoupe", "z");
+pref("extensions.zotMeasure.hotkeyCurveSnap", "f");
+pref("extensions.zotMeasure.hudCollapsed", true);
+pref("extensions.zotMeasure.hudLeft", "");
+pref("extensions.zotMeasure.hudTop", "");

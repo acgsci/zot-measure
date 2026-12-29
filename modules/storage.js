@@ -34,13 +34,14 @@ Object.assign(ZotMeasurePlugin, {
   PLOT_PAYLOAD_FORMAT: "zot-measure-plot",
   PLOT_PAYLOAD_SCHEMA_VERSION: 1,
   MAX_STORE_NOTE_CHARS: 220000,
+  MAX_FUTURE_CLOCK_SKEW_MS: 5 * 60 * 1000,
 
   getPluginId() {
     return typeof PLUGIN_ID !== "undefined" ? PLUGIN_ID : "zot-measure@acgsci.github.io";
   },
 
   getPluginVersion() {
-    return typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.0.0";
+    return typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.5.1";
   },
 
   createEmptyStore() {
@@ -163,33 +164,6 @@ Object.assign(ZotMeasurePlugin, {
     ];
     if (!resolvedRect.every(Number.isFinite)) return null;
 
-    const cal = {};
-    if (data.cal?.scaleBar?.p1 && data.cal?.scaleBar?.p2) {
-      const sb = data.cal.scaleBar;
-      const distPt = Math.hypot(sb.p2[0] - sb.p1[0], sb.p2[1] - sb.p1[1]);
-      if (distPt > 0 && Number.isFinite(Number(sb.knownLength))) {
-        cal.scaleBar = {
-          p1: [Number(sb.p1[0]), Number(sb.p1[1])],
-          p2: [Number(sb.p2[0]), Number(sb.p2[1])],
-          knownLength: Number(sb.knownLength),
-          unit: String(sb.unit || ""),
-          unitsPerPt: Number(sb.knownLength) / distPt
-        };
-      }
-    }
-    for (const axisKey of ["xAxis", "yAxis", "y2Axis"]) {
-      const ax = data.cal?.[axisKey];
-      if (ax?.p1 && ax?.p2 && Number.isFinite(Number(ax.v1)) && Number.isFinite(Number(ax.v2))) {
-        cal[axisKey] = {
-          p1: [Number(ax.p1[0]), Number(ax.p1[1])],
-          p2: [Number(ax.p2[0]), Number(ax.p2[1])],
-          v1: Number(ax.v1),
-          v2: Number(ax.v2),
-          unit: String(ax.unit || ""),
-          mode: ax.mode === "log" || ax.mode === "ln" ? ax.mode : "linear"
-        };
-      }
-    }
     const toFinitePts = (arr, expectedLen) => {
       if (!Array.isArray(arr) || arr.length !== expectedLen) return null;
       const out = [];
@@ -202,6 +176,39 @@ Object.assign(ZotMeasurePlugin, {
       }
       return out;
     };
+
+    const cal = {};
+    if (data.cal?.scaleBar) {
+      const sb = data.cal.scaleBar;
+      const pair = toFinitePts([sb.p1, sb.p2], 2);
+      if (pair) {
+        const distPt = Math.hypot(pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
+        if (distPt > 0 && Number.isFinite(Number(sb.knownLength))) {
+          cal.scaleBar = {
+            p1: pair[0],
+            p2: pair[1],
+            knownLength: Number(sb.knownLength),
+            unit: String(sb.unit || ""),
+            unitsPerPt: Number(sb.knownLength) / distPt
+          };
+        }
+      }
+    }
+    for (const axisKey of ["xAxis", "yAxis", "y2Axis"]) {
+      const ax = data.cal?.[axisKey];
+      if (!ax) continue;
+      const pair = toFinitePts([ax.p1, ax.p2], 2);
+      if (pair && Number.isFinite(Number(ax.v1)) && Number.isFinite(Number(ax.v2))) {
+        cal[axisKey] = {
+          p1: pair[0],
+          p2: pair[1],
+          v1: Number(ax.v1),
+          v2: Number(ax.v2),
+          unit: String(ax.unit || ""),
+          mode: ax.mode === "log" || ax.mode === "ln" ? ax.mode : "linear"
+        };
+      }
+    }
     const h = data.cal?.homography;
     if (Array.isArray(h?.H) && h.H.length === 8) {
       const H = h.H.map(Number);
@@ -256,11 +263,16 @@ Object.assign(ZotMeasurePlugin, {
     const activeSeriesId = tmpPlot.activeSeriesId;
 
     const measurements = [];
+    const minPtsByType = { point: 1, line: 2, polyline: 2, angle: 3, circle: 3 };
     for (const item of Array.isArray(data.m) ? data.m : []) {
       if (!item || !Array.isArray(item.pts) || !item.pts.length) continue;
-      const pts = item.pts
-        .filter((p) => Array.isArray(p) && p.length >= 2)
-        .map((p) => [Number(p[0]), Number(p[1])]);
+      const pts = [];
+      for (const p of item.pts) {
+        if (!Array.isArray(p) || p.length < 2) continue;
+        const x = Number(p[0]);
+        const y = Number(p[1]);
+        if (Number.isFinite(x) && Number.isFinite(y)) pts.push([x, y]);
+      }
       if (!pts.length) continue;
       const mType = ["line", "polyline", "point", "angle", "circle"].includes(item.t)
         ? item.t
@@ -269,8 +281,10 @@ Object.assign(ZotMeasurePlugin, {
           : pts.length === 2
             ? "line"
             : "polyline";
+      if (pts.length < (minPtsByType[mType] || 1)) continue;
+      const rawId = Number(item.id);
       const meas = {
-        id: Number(item.id) || 0,
+        id: Number.isInteger(rawId) && rawId > 0 ? rawId : 0,
         pageIndex: resolvedPage,
         type: mType,
         points: pts,
@@ -335,12 +349,17 @@ Object.assign(ZotMeasurePlugin, {
           }
           attachments[attKey] = cleanMap;
         }
+        const maxAllowedTs = Date.now() + this.MAX_FUTURE_CLOCK_SKEW_MS;
+        const rawUpdatedAt = Number(parsed.updatedAt);
         return {
           format: this.STORE_NOTE_FORMAT,
           schemaVersion: parsed.schemaVersion,
           pluginId: String(parsed.pluginId || this.getPluginId()),
           pluginVersion: String(parsed.pluginVersion || this.getPluginVersion()),
-          updatedAt: Number.isFinite(Number(parsed.updatedAt)) ? Number(parsed.updatedAt) : 0,
+          updatedAt:
+            Number.isFinite(rawUpdatedAt) && rawUpdatedAt > 0 && rawUpdatedAt <= maxAllowedTs
+              ? rawUpdatedAt
+              : 0,
           attachments
         };
       } catch (err) {
@@ -399,6 +418,22 @@ Object.assign(ZotMeasurePlugin, {
     return null;
   },
 
+  async findTaggedStoreNote(parentItem) {
+    if (!parentItem || typeof parentItem.getNotes !== "function") return null;
+    const noteIDs = parentItem.getNotes() || [];
+    if (!noteIDs.length) return null;
+    try {
+      const notes = await Zotero.Items.getAsync(noteIDs);
+      for (const note of Array.isArray(notes) ? notes : [notes]) {
+        if (!note || typeof note.hasTag !== "function") continue;
+        if (note.hasTag(this.STORE_NOTE_TAG)) return note;
+      }
+    } catch (err) {
+      Zotero.debug(`[ZotMeasure] findTaggedStoreNote failed: ${err}`);
+    }
+    return null;
+  },
+
   async loadAttachmentPlotsFromStoreNote(attachment) {
     const parent = await this.getParentRegularItem(attachment);
     if (!parent) return Object.create(null);
@@ -412,6 +447,12 @@ Object.assign(ZotMeasurePlugin, {
     const parent = await this.getParentRegularItem(attachment);
     if (!parent) return { ok: false, reason: "standalone" };
     let note = await this.findStoreNoteForParent(parent);
+    if (!note) {
+      const corruptNote = await this.findTaggedStoreNote(parent);
+      if (corruptNote) {
+        return { ok: false, reason: "corrupt_store", note: corruptNote };
+      }
+    }
     const store = note ? this.parseStoreNoteHTML(note.getNote()) : this.createEmptyStore();
     store.pluginId = this.getPluginId();
     store.pluginVersion = this.getPluginVersion();
@@ -426,14 +467,33 @@ Object.assign(ZotMeasurePlugin, {
         delete map[rk];
       }
     }
+    const maxAllowedTs = Date.now() + this.MAX_FUTURE_CLOCK_SKEW_MS;
     for (const [k, entry] of Object.entries(updatesByKey)) {
       if (!this.isSafeObjectKey(k)) continue;
       const existing = map[k];
-      if (existing && Number(existing.updatedAt) > Number(entry.updatedAt || 0)) continue;
+      const existingTs = Number(existing?.updatedAt);
+      const incomingTs = Number(entry?.updatedAt || 0);
+      if (
+        existing &&
+        Number.isFinite(existingTs) &&
+        existingTs > 0 &&
+        existingTs <= maxAllowedTs &&
+        existingTs > incomingTs
+      ) {
+        continue;
+      }
       map[k] = entry;
     }
     if (!Object.keys(map).length) {
       delete store.attachments[attKey];
+    }
+
+    if (!Object.keys(store.attachments).length) {
+      if (note && typeof note.eraseTx === "function") {
+        await note.eraseTx();
+        return { ok: true, note: null };
+      }
+      if (!note) return { ok: true, note: null };
     }
 
     const html = this.buildStoreNoteHTML(store);
@@ -441,7 +501,6 @@ Object.assign(ZotMeasurePlugin, {
       return { ok: false, reason: "size_limit", length: html.length };
     }
     if (!note) {
-      if (!Object.keys(store.attachments).length) return { ok: true, note: null };
       note = new Zotero.Item("note");
       note.libraryID = attachment.libraryID;
       note.parentID = parent.id;
@@ -452,6 +511,53 @@ Object.assign(ZotMeasurePlugin, {
     }
     await note.saveTx();
     return { ok: true, note };
+  },
+
+  async deleteZoteroAnnotationsByKeys(reader, keys) {
+    const cleanKeys = Array.from(new Set((keys || []).filter(Boolean)));
+    if (!cleanKeys.length) return 0;
+    try {
+      const attachment = await this.resolveAttachmentForReader(reader);
+      if (!attachment || !attachment.library?.editable) return 0;
+      const toDelete = [];
+      for (const key of cleanKeys) {
+        let annItem = null;
+        if (typeof Zotero.Items?.getByLibraryAndKeyAsync === "function") {
+          try {
+            annItem = await Zotero.Items.getByLibraryAndKeyAsync(attachment.libraryID, key);
+          } catch (_) {}
+        }
+        if (annItem && !annItem.deleted) {
+          toDelete.push(annItem);
+        }
+      }
+      if (!toDelete.length && typeof attachment.getAnnotations === "function") {
+        try {
+          const anns = await Promise.resolve(attachment.getAnnotations() || []);
+          const keySet = new Set(cleanKeys);
+          for (const ann of Array.isArray(anns) ? anns : []) {
+            if (ann?.key && keySet.has(ann.key) && !ann.deleted) toDelete.push(ann);
+          }
+        } catch (_) {}
+      }
+      let deletedCount = 0;
+      for (const annItem of toDelete) {
+        try {
+          if (typeof annItem.eraseTx === "function") {
+            await annItem.eraseTx();
+          } else if (typeof Zotero.Items?.trashTx === "function" && annItem.id) {
+            await Zotero.Items.trashTx([annItem.id]);
+          }
+          deletedCount++;
+        } catch (err) {
+          Zotero.debug(`[ZotMeasure] deleteZoteroAnnotationsByKeys item failed: ${err}`);
+        }
+      }
+      return deletedCount;
+    } catch (err) {
+      Zotero.debug(`[ZotMeasure] deleteZoteroAnnotationsByKeys failed: ${err}`);
+      return 0;
+    }
   },
 
   async removePlotsFromStoreNote(reader, keys) {
@@ -515,31 +621,27 @@ Object.assign(ZotMeasurePlugin, {
       out.push("");
       if (cal?.polar) {
         const angUnit = cal.polar.angleUnit === "rad" ? "rad" : "deg";
-        const tau = Math.PI * 2;
         out.push(`[${s.name}]${fmtUnits([["r", cal.polar.unit], ["θ", angUnit]])}`);
         out.push(`r${sep}theta`);
         for (const m of pts) {
-          const dx = m.points[0][0] - cal.polar.center[0];
-          const dy = m.points[0][1] - cal.polar.center[1];
-          const rVal = Math.hypot(dx, dy) * cal.polar.unitsPerPt;
-          const thetaRad = (((Math.atan2(dy, dx) - (cal.polar.refAngle || 0)) % tau) + tau) % tau;
-          const tVal = angUnit === "rad" ? fmt(thetaRad) : this.fmtNum((thetaRad * 180) / Math.PI, 1);
-          out.push(`${fmt(rVal)}${sep}${tVal}`);
+          const mapped = typeof this.mapPointForExport === "function"
+            ? this.mapPointForExport(m.points[0], cal, config, m.yAxis || "y1")
+            : null;
+          if (!mapped) continue;
+          const tVal = angUnit === "rad" ? fmt(mapped.theta) : this.fmtNum(mapped.theta, 1);
+          out.push(`${fmt(mapped.r)}${sep}${tVal}`);
         }
       } else if (cal?.ternary) {
-        const [A, B, C] = cal.ternary.vertices;
         const [nA, nB, nC] = cal.ternary.labels;
-        const denom = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
         const sc = cal.ternary.scale || 100;
         out.push(`[${s.name}] (sum: ${sc})`);
         out.push([nA, nB, nC].join(sep));
         for (const m of pts) {
-          const pt = m.points[0];
-          if (Math.abs(denom) <= 1e-9) continue;
-          const wA = ((B[1] - C[1]) * (pt[0] - C[0]) + (C[0] - B[0]) * (pt[1] - C[1])) / denom;
-          const wB = ((C[1] - A[1]) * (pt[0] - C[0]) + (A[0] - C[0]) * (pt[1] - C[1])) / denom;
-          const wC = 1 - wA - wB;
-          out.push([this.fmtNum(wA * sc, 1), this.fmtNum(wB * sc, 1), this.fmtNum(wC * sc, 1)].join(sep));
+          const mapped = typeof this.mapPointForExport === "function"
+            ? this.mapPointForExport(m.points[0], cal, config, m.yAxis || "y1")
+            : null;
+          if (!mapped || !Number.isFinite(mapped.a)) continue;
+          out.push([this.fmtNum(mapped.a, 1), this.fmtNum(mapped.b, 1), this.fmtNum(mapped.c, 1)].join(sep));
         }
       } else {
         const sample = this.mapPointToPlotXY(pts[0].points[0], cal, pts[0].yAxis || "y1");
@@ -659,7 +761,7 @@ Object.assign(ZotMeasurePlugin, {
         }
       }
     } else {
-      lines.push(...this.buildDelimitedPlotSections(plot, config, fmtMode === "tsv" ? "\t" : ", "));
+      lines.push(...this.buildDelimitedPlotSections(plot, config, fmtMode === "tsv" ? "\t" : ","));
     }
 
     if (embedData) {
@@ -1481,6 +1583,14 @@ Object.assign(ZotMeasurePlugin, {
       const storeRes = await this.upsertPlotsInStoreNote(attachment, updatesByKey, removeKeys);
       if (storeRes.ok) {
         for (const plot of plots) plot.recoveredStoreKey = null;
+      } else if (storeRes.reason === "corrupt_store") {
+        this.showToast(
+          "ZotMeasure Data note appears corrupted — refusing to overwrite; falling back to annotation comments.",
+          5500
+        );
+        for (const plot of plots) {
+          await this.savePlotObject(session, attachment, plot, config, pendingTagOps, { embedData: true });
+        }
       } else if (storeRes.reason === "size_limit") {
         this.showToast(
           `Data note exceeded ${Math.round(this.MAX_STORE_NOTE_CHARS / 1000)}k chars (${storeRes.length}); falling back to annotation comments.`,
@@ -1500,6 +1610,7 @@ Object.assign(ZotMeasurePlugin, {
     else this.renderPageOverlay(session, plots[0].pageIndex);
     this.showToast(toastMsg, 3500);
     this.updateHUD(session, statusMsg);
+    if (typeof this.flashSaveButton === "function") this.flashSaveButton(session);
   },
 
   async saveActivePlotToZotero(reader) {
