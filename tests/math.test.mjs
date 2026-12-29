@@ -124,6 +124,34 @@ test("formatCursorReadout wraps polar angles to [0, 2pi) and computes ternary co
   };
   const tOut = P.formatCursorReadout([5, 0], ternCal, CFG);
   assert.ok(tOut.includes("A=50") && tOut.includes("B=50") && tOut.includes("C=0"), tOut);
+
+  const scaleCal = {
+    scaleBar: { p1: [10, 20], p2: [110, 20], knownLength: 50, unit: "um", unitsPerPt: 0.5 }
+  };
+  const sOut = P.formatCursorReadout([30, 60], scaleCal, CFG);
+  assert.equal(sOut, "(10 um, 20 um)");
+
+  const xyCal = {
+    xAxis: { p1: [0, 0], p2: [10, 0], v1: 0, v2: 100, unit: "s", mode: "linear" },
+    yAxis: { p1: [0, 0], p2: [0, 10], v1: 0, v2: 50, unit: "V", mode: "linear" }
+  };
+  assert.equal(P.formatCursorReadout([5, 5], xyCal, CFG), "(50 s, 25 V)");
+
+  const y2OnlyCal = {
+    y2Axis: { p1: [0, 0], p2: [0, 10], v1: 0, v2: 200, unit: "mA", mode: "linear" }
+  };
+  assert.equal(P.formatCursorReadout([3, 5], y2OnlyCal, CFG, "y1"), "(3 pt, 100 mA) [Y2]");
+
+  const homCal = {
+    homography: {
+      H: [2, 0, 0, 0, 3, 0, 0, 0],
+      srcPts: [[0, 0], [1, 0], [1, 1], [0, 1]],
+      dstPts: [[0, 0], [2, 0], [2, 3], [0, 3]],
+      xUnit: "cm",
+      yUnit: "mm"
+    }
+  };
+  assert.equal(P.formatCursorReadout([4, 5], homCal, CFG), "(8 cm, 15 mm)");
 });
 
 test("computeMeasurementInfo propagates y2Axis to line and polyline measurements", () => {
@@ -197,4 +225,104 @@ test("pointToSegmentDist computes perpendicular and endpoint distances", () => {
   assert.ok(Math.abs(P.pointToSegmentDist([5, 3], [0, 0], [10, 0]) - 3) < 1e-9);
   assert.ok(Math.abs(P.pointToSegmentDist([-3, 4], [0, 0], [10, 0]) - 5) < 1e-9);
   assert.ok(Math.abs(P.pointToSegmentDist([2, 2], [2, 2], [2, 2]) - 0) < 1e-9);
+});
+
+test("applyAxisLinkTransform and invertAxisLinkTransform round-trip identity, linear, and reciprocal", () => {
+  const idTr = P.normalizeAxisTransform({ type: "identity" });
+  assert.equal(P.applyAxisLinkTransform(42, idTr), 42);
+  assert.equal(P.invertAxisLinkTransform(42, idTr), 42);
+
+  const linTr = P.normalizeAxisTransform({ type: "linear", a: 60, b: 10 });
+  const vLin = P.applyAxisLinkTransform(2.5, linTr);
+  assert.ok(Math.abs(vLin - 160) < 1e-9);
+  assert.ok(Math.abs(P.invertAxisLinkTransform(vLin, linTr) - 2.5) < 1e-9);
+  assert.equal(P.normalizeAxisTransform({ type: "linear", a: 0, b: 5 }), null);
+
+  const recTr = P.normalizeAxisTransform({ type: "reciprocal", c: 1240 });
+  const vRec = P.applyAxisLinkTransform(500, recTr);
+  assert.ok(Math.abs(vRec - 2.48) < 1e-9);
+  assert.ok(Math.abs(P.invertAxisLinkTransform(vRec, recTr) - 500) < 1e-9);
+  assert.ok(Number.isNaN(P.applyAxisLinkTransform(0, recTr)));
+  assert.equal(P.normalizeAxisTransform({ type: "reciprocal", c: 0 }), null);
+});
+
+test("buildOffsetAxisFromSource shifts linear and log10 axes while preserving scale", () => {
+  const linSrc = { p1: [10, 20], p2: [110, 20], v1: 0, v2: 10, unit: "s", mode: "linear" };
+  const linDst = P.buildOffsetAxisFromSource(linSrc, [50, 200], 100);
+  assert.deepEqual(Array.from(linDst.p1), [50, 200]);
+  assert.deepEqual(Array.from(linDst.p2), [150, 200]);
+  assert.equal(linDst.v1, 100);
+  assert.equal(linDst.v2, 110);
+  assert.equal(linDst.unit, "s");
+
+  const logSrc = { p1: [0, 0], p2: [100, 0], v1: 1, v2: 100, unit: "Hz", mode: "log" };
+  const logDst = P.buildOffsetAxisFromSource(logSrc, [20, 50], 10);
+  assert.equal(logDst.v1, 10);
+  assert.ok(Math.abs(logDst.v2 - 1000) < 1e-9);
+  assert.equal(P.buildOffsetAxisFromSource(logSrc, [20, 50], 0), null);
+});
+
+test("computeLinkedAxisProjections handles stacked, offset, inset bounds, linear-log, unit transform, and cross-axis", () => {
+  const p1 = {
+    id: 1,
+    pageIndex: 0,
+    rectPdf: [0, 0, 100, 100],
+    calibration: {
+      xAxis: { p1: [0, 0], p2: [100, 0], v1: 0, v2: 100, unit: "s", mode: "linear" },
+      yAxis: { p1: [0, 0], p2: [0, 100], v1: 0, v2: 10, unit: "V", mode: "linear" }
+    },
+    axisLinks: { x: { groupId: "g1", mode: "data" } }
+  };
+  // Offset plot, zoomed inset 20..40 s
+  const pInset = {
+    id: 2,
+    pageIndex: 0,
+    rectPdf: [200, 50, 300, 150],
+    calibration: {
+      xAxis: { p1: [200, 50], p2: [300, 50], v1: 20, v2: 40, unit: "s", mode: "linear" },
+      yAxis: { p1: [200, 50], p2: [200, 150], v1: 0, v2: 5, unit: "mV", mode: "linear" }
+    },
+    axisLinks: { x: { groupId: "g1", mode: "data" } }
+  };
+  // Log plot in minutes (v2 = (1/60) * v1 + 0)
+  const pLogMin = {
+    id: 3,
+    pageIndex: 0,
+    rectPdf: [0, 200, 100, 300],
+    calibration: {
+      xAxis: { p1: [0, 200], p2: [100, 200], v1: 0.1, v2: 10, unit: "min", mode: "log" },
+      yAxis: { p1: [0, 200], p2: [0, 300], v1: 0, v2: 1, unit: "A", mode: "linear" }
+    },
+    axisLinks: { x: { groupId: "g1", mode: "data", transform: { type: "linear", a: 1 / 60, b: 0 } } }
+  };
+  // Cross-axis: Y axis of pCross linked to X group g1
+  const pCross = {
+    id: 4,
+    pageIndex: 0,
+    rectPdf: [400, 0, 500, 100],
+    calibration: {
+      xAxis: { p1: [400, 0], p2: [500, 0], v1: 0, v2: 1, unit: "", mode: "linear" },
+      yAxis: { p1: [400, 0], p2: [400, 100], v1: 0, v2: 100, unit: "s", mode: "linear" }
+    },
+    axisLinks: { y: { groupId: "g1", mode: "data" } }
+  };
+  const session = { plots: [p1, pInset, pLogMin, pCross] };
+
+  // At x = 30 s in p1: inside pInset (mid x = 250), inside pLogMin (0.5 min), inside pCross (y = 30)
+  const projs30 = P.computeLinkedAxisProjections(session, p1, [30, 50], "y1", { samePageOnly: true });
+  assert.equal(projs30.length, 3);
+  const insetProj = projs30.find((r) => r.plot.id === 2);
+  assert.ok(insetProj && Math.abs(insetProj.p1[0] - 250) < 1e-6);
+  const logProj = projs30.find((r) => r.plot.id === 3);
+  assert.ok(logProj && Math.abs(logProj.value - 0.5) < 1e-6);
+  const expectedLogX = (Math.log10(0.5) - Math.log10(0.1)) / (Math.log10(10) - Math.log10(0.1)) * 100;
+  assert.ok(Math.abs(logProj.p1[0] - expectedLogX) < 1e-5);
+  const crossProj = projs30.find((r) => r.plot.id === 4);
+  assert.ok(crossProj && crossProj.dstAxis === "y" && Math.abs(crossProj.p1[1] - 30) < 1e-6);
+
+  // At x = 80 s in p1: outside pInset (20..40 s) so inset is omitted
+  const projs80 = P.computeLinkedAxisProjections(session, p1, [80, 50], "y1", { samePageOnly: true });
+  assert.equal(projs80.some((r) => r.plot.id === 2), false);
+  assert.equal(projs80.some((r) => r.plot.id === 3), true);
+  assert.equal(projs80.some((r) => r.plot.id === 4), true);
 });

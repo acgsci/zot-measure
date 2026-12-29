@@ -1,4 +1,4 @@
-/* global Zotero, ZotMeasurePlugin */
+/* global Zotero, ZotMeasurePlugin, TOOL_LABELS, TOOL_SHORT_LABELS */
 // Overlay pointer/keyboard interaction, loupe, curve contrast snapping & vertex editing
 
 Object.assign(ZotMeasurePlugin, {
@@ -18,11 +18,19 @@ Object.assign(ZotMeasurePlugin, {
       cancelMoveRaf();
       session._snapCache = null;
       const hadHover = Boolean(session.hoveredMeas || session.hoverPt);
+      const hadPlotHover = session.hoveredPlotId != null;
       session.hoveredMeas = null;
       session.hoverPt = null;
       session.hoverPageIndex = null;
-      if (hadHover) this.renderPageOverlay(session, pageIndex, { draftOnly: true });
+      session.hoveredPlotId = null;
+      session.hoveredPlotPage = null;
+      if (hadPlotHover && (session.displayMode || "smart") === "smart") {
+        this.renderPageOverlay(session, pageIndex);
+      } else if (hadHover) {
+        this.renderPageOverlay(session, pageIndex, { draftOnly: true });
+      }
       this.hideLoupe(session);
+      this.hideToolCursorBadge(session);
     });
   },
 
@@ -114,9 +122,11 @@ Object.assign(ZotMeasurePlugin, {
         session.hoverPageIndex = m.pageIndex;
 
         if (session.loupeActive) {
+          this.hideToolCursorBadge(session);
           this.updateLoupe(session, m.pageIndex, m.pageEl, m.clientX, m.clientY, pt, config, pdfCanvas, canvasRect, cursorReadout);
         } else {
           this.hideLoupe(session);
+          this.updateToolCursorBadge(session, m.clientX, m.clientY);
         }
 
         if (isDragging) {
@@ -153,6 +163,15 @@ Object.assign(ZotMeasurePlugin, {
           this.renderPageOverlay(session, m.pageIndex, { draftOnly: true });
           this.setReadout(session, this.formatLiveDraftReadout(session, config));
         } else {
+          const prevPlotId = session.hoveredPlotId ?? null;
+          const prevPlotPage = session.hoveredPlotPage ?? null;
+          const hoverHitPlot = this.findPlotAtPoint(session, m.pageIndex, pt);
+          session.hoveredPlotId = hoverHitPlot ? hoverHitPlot.id : null;
+          session.hoveredPlotPage = hoverHitPlot ? m.pageIndex : null;
+          if ((session.displayMode || "smart") === "smart" && prevPlotId !== session.hoveredPlotId) {
+            if (prevPlotPage != null && prevPlotPage !== m.pageIndex) this.renderPageOverlay(session, prevPlotPage);
+            this.renderPageOverlay(session, m.pageIndex);
+          }
           const prevHover = session.hoveredMeas;
           const nextHover = this.hitTestHoveredMeasurement(session, m.pageIndex, m.pageEl, pt);
           const hoverChanged =
@@ -163,11 +182,28 @@ Object.assign(ZotMeasurePlugin, {
           if (hoverChanged || session.axisGuidesActive) {
             this.renderPageOverlay(session, m.pageIndex, { draftOnly: true });
           }
-          if (hoveredPlot) {
-            this.setReadout(session, `${hoveredPlot.label}: ${cursorReadout}`);
-          } else {
-            this.setReadout(session, cursorReadout);
+          let readoutText = hoveredPlot ? `${hoveredPlot.label}: ${cursorReadout}` : cursorReadout;
+          if (nextHover) {
+            const hPlot = session.plots.find((p) => p.id === nextHover.plotId && p.pageIndex === nextHover.pageIndex);
+            const hm = hPlot?.measurements?.[nextHover.measIndex];
+            if (hPlot && hm) {
+              const info = this.computeMeasurementInfo(hm, hPlot.calibration, config, hPlot);
+              if (hm.type === "point") {
+                const stats = this.computeSeriesStats(hPlot, hm.seriesId, config);
+                const dp = config.decimalPlaces;
+                if (stats && stats.n >= 2) {
+                  const r2Txt = Number.isFinite(stats.r2) ? ` R²=${this.fmtNum(stats.r2, 3)}` : "";
+                  const aucTxt = Number.isFinite(stats.auc) ? ` AUC=${this.fmtNum(stats.auc, dp)}` : "";
+                  readoutText = `${stats.seriesName} (n=${stats.n}): mean(${this.fmtNum(stats.meanX, dp)}, ${this.fmtNum(stats.meanY, dp)}) | m=${this.fmtNum(stats.slope, dp)}${r2Txt}${aucTxt}`;
+                } else if (stats && stats.n === 1) {
+                  readoutText = `${stats.seriesName} #${hm.id} (n=1): ${info.dxStr}, ${info.dyStr}`;
+                }
+              } else {
+                readoutText = `${hPlot.label} ${info.shortLabel}`;
+              }
+            }
           }
+          this.setReadout(session, readoutText);
         }
       };
       if (rafWin && typeof rafWin.requestAnimationFrame === "function") {
@@ -266,10 +302,11 @@ Object.assign(ZotMeasurePlugin, {
             this.renderAllOverlays(session);
             this.updateHUD(session, `Active: ${hp.label} (click any handle to edit)`);
           } else {
+            session.activePlotId = null;
             session.tool = null;
             session._suppressUntilUp = true;
             this.renderAllOverlays(session);
-            this.updateHUD(session, "Clicked outside plot — tool deselected");
+            this.updateHUD(session, "Clicked outside plot — unselected");
           }
         }
         return;
@@ -367,10 +404,76 @@ Object.assign(ZotMeasurePlugin, {
       } else {
         session.draft = null;
         session.selectedTarget = null;
+        session.activePlotId = null;
         session.tool = null;
         session._suppressUntilUp = true;
         this.renderAllOverlays(session);
-        this.updateHUD(session, "Clicked outside plot — tool deselected");
+        this.updateHUD(session, "Clicked outside plot — unselected");
+        return;
+      }
+
+      if (session.tool === "linkAnchor") {
+        const pending = session._pendingAxisLink;
+        if (!pending || pending.targetPlotId !== targetPlot.id) {
+          session._pendingAxisLink = null;
+          session.tool = null;
+          this.updateHUD(session, "Axis link cancelled");
+          return;
+        }
+        const srcPlot = session.plots.find((p) => p.id === pending.sourcePlotId);
+        const srcCalKey = pending.srcAxis === "x" ? "xAxis" : "yAxis";
+        const srcAxisObj = srcPlot?.calibration?.[srcCalKey];
+        if (!srcPlot || !srcAxisObj) {
+          session._pendingAxisLink = null;
+          session.tool = null;
+          this.showToast("Source plot axis is no longer calibrated.", 3000);
+          this.updateHUD(session);
+          return;
+        }
+        const anchorPt = pt;
+        this.openCalibrationPopover(session, {
+          title: `Offset Anchor (${targetPlot.label} ${pending.dstAxis.toUpperCase()})`,
+          fields: [
+            { name: "val", label: `Value at Click${srcAxisObj.unit ? " (" + srcAxisObj.unit + ")" : ""}`, value: String(srcAxisObj.v1) }
+          ],
+          onSubmit: ({ val }) => {
+            const anchorVal = parseFloat(String(val).trim());
+            if (!Number.isFinite(anchorVal)) {
+              this.showToast("Enter a valid numeric anchor value.", 3000);
+              return false;
+            }
+            const built = this.buildOffsetAxisFromSource(srcAxisObj, anchorPt, anchorVal);
+            if (!built) {
+              this.showToast("Could not build offset axis (log scale requires > 0).", 3500);
+              return false;
+            }
+            this.pushHistory(session, "Link Offset Axis");
+            const dstCalKey = pending.dstAxis === "x" ? "xAxis" : "yAxis";
+            targetPlot.calibration[dstCalKey] = built;
+            if (!srcPlot.axisLinks) srcPlot.axisLinks = {};
+            if (!srcPlot.axisLinks[pending.srcAxis]) {
+              srcPlot.axisLinks[pending.srcAxis] = { groupId: pending.groupId, mode: "data" };
+              srcPlot.dirty = true;
+            }
+            if (!targetPlot.axisLinks) targetPlot.axisLinks = {};
+            targetPlot.axisLinks[pending.dstAxis] = {
+              groupId: pending.groupId,
+              mode: "offset",
+              ...(pending.transform && pending.transform.type !== "identity" ? { transform: pending.transform } : {})
+            };
+            targetPlot.dirty = true;
+            session._pendingAxisLink = null;
+            session.tool = "point";
+            this.renderAllOverlays(session);
+            this.updateHUD(session, `Linked ${targetPlot.label} ${pending.dstAxis.toUpperCase()} to ${srcPlot.label}`);
+            return true;
+          },
+          onCancel: () => {
+            session._pendingAxisLink = null;
+            session.tool = null;
+            this.updateHUD(session, "Axis link cancelled");
+          }
+        });
         return;
       }
 
@@ -384,6 +487,41 @@ Object.assign(ZotMeasurePlugin, {
           historyLabel: "Add Point",
           switchedPlot
         });
+        if (session.syncSampleActive && targetPlot.axisLinks) {
+          const projections = this.computeLinkedAxisProjections(
+            session,
+            targetPlot,
+            pt,
+            session.activeYAxis,
+            { samePageOnly: true }
+          );
+          const seenPlots = new Set();
+          let syncedCount = 0;
+          const pdfCanvas = pageEl?.querySelector?.("canvas") || null;
+          const canvasRect = pdfCanvas?.getBoundingClientRect?.() || null;
+          for (const proj of projections) {
+            if (seenPlots.has(proj.plot.id)) continue;
+            seenPlots.add(proj.plot.id);
+            let samplePt = proj.mid;
+            if (session.curveSnapActive && pdfCanvas && canvasRect && canvasRect.width > 0 && canvasRect.height > 0) {
+              samplePt = this.sampleContrastAlongLine(session, pageIndex, pageEl, proj.p1, proj.p2, pdfCanvas, canvasRect) || proj.mid;
+            }
+            const dstSeries = this.getActiveSeries(proj.plot, config);
+            this.commitMeasurement(session, proj.plot, {
+              type: "point",
+              points: [samplePt],
+              pageIndex: proj.plot.pageIndex,
+              seriesId: dstSeries.id,
+              historyLabel: "Sync Sample Point",
+              switchedPlot: false
+            });
+            syncedCount++;
+          }
+          if (syncedCount > 0) {
+            this.renderAllOverlays(session);
+            this.updateHUD(session, `Sync sampled ${1 + syncedCount} plots`);
+          }
+        }
         return;
       }
 
@@ -579,6 +717,81 @@ Object.assign(ZotMeasurePlugin, {
     }
   },
 
+  hideToolCursorBadge(session) {
+    if (session?.toolCursorEl) {
+      session.toolCursorEl.style.display = "none";
+    }
+  },
+
+  updateToolCursorBadge(session, clientX, clientY) {
+    const doc = session?.viewerDoc;
+    if (!doc || !session.active || !session.tool || session.loupeActive) {
+      this.hideToolCursorBadge(session);
+      return;
+    }
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+      this.hideToolCursorBadge(session);
+      return;
+    }
+    let badge = session.toolCursorEl;
+    if (!badge) {
+      badge = doc.createElement("div");
+      badge.className = "zm-cursor-tag";
+      doc.body.appendChild(badge);
+      session.toolCursorEl = badge;
+      this.injectedElements.add(badge);
+    }
+    const baseLabel = session.tool === "area"
+      ? "Plot Area"
+      : TOOL_SHORT_LABELS[session.tool] || TOOL_LABELS[session.tool] || session.tool;
+    const isMeasTool = ["line", "polyline", "point", "angle", "circle"].includes(session.tool);
+    const uncalibrated = isMeasTool && !this.hasAnyCalibration(this.getActivePlot(session)?.calibration);
+    badge.textContent = uncalibrated ? `${baseLabel} (uncal)` : baseLabel;
+    badge.style.left = `${Math.round(clientX + 14)}px`;
+    badge.style.top = `${Math.round(clientY + 14)}px`;
+    badge.style.display = "block";
+  },
+
+  showLoupeAtLastCursor(session) {
+    const doc = session?.viewerDoc;
+    if (!doc) return;
+    let clientX = session._lastClientX;
+    let clientY = session._lastClientY;
+    const activePlot = this.getActivePlot(session);
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+      const plotRect = activePlot ? this.getPlotViewportRect?.(session, activePlot) : null;
+      if (plotRect) {
+        clientX = (plotRect.left + plotRect.right) / 2;
+        clientY = (plotRect.top + plotRect.bottom) / 2;
+      } else {
+        clientX = (doc.documentElement.clientWidth || 800) / 2;
+        clientY = (doc.documentElement.clientHeight || 600) / 2;
+      }
+    }
+    let pageEl = null;
+    try {
+      const hitEl = doc.elementFromPoint?.(clientX, clientY);
+      pageEl = hitEl?.closest?.("#viewer .page[data-page-number]") || null;
+    } catch (_) {}
+    let pageIndex = pageEl ? parseInt(pageEl.getAttribute("data-page-number"), 10) - 1 : -1;
+    if (!pageEl || !Number.isFinite(pageIndex) || pageIndex < 0) {
+      const fallbackIdx =
+        session.hoverPageIndex != null
+          ? session.hoverPageIndex
+          : activePlot?.pageIndex != null
+            ? activePlot.pageIndex
+            : Math.max(0, (session.pdfApp?.pdfViewer?.currentPageNumber || 1) - 1);
+      pageEl = doc.querySelector(`#viewer .page[data-page-number="${fallbackIdx + 1}"]`);
+      pageIndex = fallbackIdx;
+    }
+    if (!pageEl) return;
+    const pdfCanvas = pageEl.querySelector?.("canvas") || null;
+    const canvasRect = (pdfCanvas || pageEl).getBoundingClientRect();
+    if (!canvasRect.width || !canvasRect.height) return;
+    const pt = this.clientToPdfPoint(session, pageIndex, pageEl, clientX, clientY, pdfCanvas, canvasRect);
+    this.updateLoupe(session, pageIndex, pageEl, clientX, clientY, pt, this.getConfig(), pdfCanvas, canvasRect, null);
+  },
+
   updateLoupe(session, pageIndex, pageEl, clientX, clientY, pt, config, preCanvas = null, preRect = null, preReadout = null) {
     const doc = session.viewerDoc;
     if (!doc) return;
@@ -651,10 +864,13 @@ Object.assign(ZotMeasurePlugin, {
     ctx.stroke();
 
     const isInspect = Boolean(session.loupeActive && !session.tool);
+    const activeToolTag = session.tool
+      ? (session.tool === "area" ? "Plot Area" : TOOL_SHORT_LABELS[session.tool] || TOOL_LABELS[session.tool] || session.tool)
+      : "Inspect";
     lens.style.borderColor = isInspect ? "#38bdf8" : "";
     if (session.loupeReadout && pt) {
       if (preReadout !== null) {
-        session.loupeReadout.textContent = preReadout;
+        session.loupeReadout.textContent = `${activeToolTag} · ${preReadout}`;
       } else {
         const hoveredPlot =
           this.findPlotAtPoint(session, pageIndex, pt) ||
@@ -665,7 +881,7 @@ Object.assign(ZotMeasurePlugin, {
           config,
           session.activeYAxis
         );
-        session.loupeReadout.textContent = isInspect ? `Inspect · ${coords}` : coords;
+        session.loupeReadout.textContent = `${activeToolTag} · ${coords}`;
       }
     }
 
@@ -935,6 +1151,56 @@ Object.assign(ZotMeasurePlugin, {
     this.updateHUD(session, `Nudged ${t.desc} (${dx >= 0 ? "+" : ""}${dx}, ${dy >= 0 ? "+" : ""}${dy} pt)`);
   },
 
+  sampleContrastAlongLine(session, pageIndex, pageEl, p1, p2, pdfCanvas, canvasRect) {
+    try {
+      const steps = 24;
+      const metrics = this.getPageMetrics(session, pageIndex, pageEl);
+      if (!metrics?.pageWidth || !metrics?.pageHeight) return null;
+      const scaleX = pdfCanvas.width / metrics.pageWidth;
+      const scaleY = pdfCanvas.height / metrics.pageHeight;
+      const cached = this.getCurveImageData(session, pageIndex, pdfCanvas, canvasRect);
+      const img = cached?.img;
+      if (!img || !img.data || cached.w !== pdfCanvas.width || cached.h !== pdfCanvas.height) return null;
+      const data = img.data;
+      const w = cached.w;
+      const h = cached.h;
+      const stride = w * 4;
+      let bgR = 0, bgG = 0, bgB = 0, bgN = 0;
+      for (let i = 0; i <= 4; i++) {
+        const f = i / 4;
+        const pt = [p1[0] + f * (p2[0] - p1[0]), p1[1] + f * (p2[1] - p1[1])];
+        const sp = this.pdfToSvgPoint(session, pageIndex, pageEl, pt);
+        const px = Math.max(0, Math.min(w - 1, Math.round(sp[0] * scaleX)));
+        const py = Math.max(0, Math.min(h - 1, Math.round(sp[1] * scaleY)));
+        const off = py * stride + px * 4;
+        bgR += data[off]; bgG += data[off + 1]; bgB += data[off + 2]; bgN++;
+      }
+      if (!bgN) return null;
+      bgR /= bgN; bgG /= bgN; bgB /= bgN;
+      let bestScore = -1;
+      let bestPt = null;
+      for (let i = 1; i < steps; i++) {
+        const f = i / steps;
+        const pt = [p1[0] + f * (p2[0] - p1[0]), p1[1] + f * (p2[1] - p1[1])];
+        const sp = this.pdfToSvgPoint(session, pageIndex, pageEl, pt);
+        const px = Math.max(0, Math.min(w - 1, Math.round(sp[0] * scaleX)));
+        const py = Math.max(0, Math.min(h - 1, Math.round(sp[1] * scaleY)));
+        const off = py * stride + px * 4;
+        const dr = data[off] - bgR;
+        const dg = data[off + 1] - bgG;
+        const db = data[off + 2] - bgB;
+        const score = dr * dr + dg * dg + db * db;
+        if (score > bestScore) {
+          bestScore = score;
+          bestPt = pt;
+        }
+      }
+      return bestScore > 1800 ? bestPt : null;
+    } catch (_) {
+      return null;
+    }
+  },
+
   deleteSelectedMeasurement(reader) {
     const session = this.sessions.get(reader);
     const t = session?.selectedTarget;
@@ -946,9 +1212,16 @@ Object.assign(ZotMeasurePlugin, {
     if (!plot || !plot.measurements[t.measIndex]) return;
     this.pushHistory(session, "Delete Measurement");
     const removed = plot.measurements.splice(t.measIndex, 1)[0];
+    if (removed.type === "point" && typeof this.renumberSeriesPoints === "function") {
+      this.renumberSeriesPoints(plot, removed.seriesId);
+    }
     plot.dirty = true;
     session.selectedTarget = null;
     this.renderPageOverlay(session, plot.pageIndex);
-    this.updateHUD(session, `Deleted #${removed.id} (${removed.type})`);
+    const msg = removed.type === "point"
+      ? `Deleted point #${removed.id} (renumbered) — Ctrl+Z to undo`
+      : `Deleted #${removed.id} (${removed.type}) — Ctrl+Z to undo`;
+    this.updateHUD(session, msg);
+    if (removed.type === "point") this.showToast(msg, 2500);
   }
 });

@@ -1,4 +1,4 @@
-// Default preferences for ZotMeasure (v1.5.1)
+// Default preferences for ZotMeasure (v1.7.0)
 pref("extensions.zotMeasure.lineColor", "#2ea8e5");
 pref("extensions.zotMeasure.calibXColor", "#ff6666");
 pref("extensions.zotMeasure.calibYColor", "#5fb236");

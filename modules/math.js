@@ -1007,16 +1007,28 @@ Object.assign(ZotMeasurePlugin, {
       }
     }
     if (cal?.homography?.H || cal?.xAxis || cal?.yAxis || cal?.y2Axis) {
-      const mapped = this.mapPointToPlotXY(pt, cal, yAxisPref);
+      const effectiveY = yAxisPref === "y2" && cal.y2Axis
+        ? "y2"
+        : !cal.yAxis && cal.y2Axis
+          ? "y2"
+          : "y1";
+      const mapped = this.mapPointToPlotXY(pt, cal, effectiveY);
       const xStr = cal.homography?.H || cal.xAxis
         ? `${this.fmtNum(mapped.x, dp)}${mapped.xUnit ? " " + mapped.xUnit : ""}`
         : `${this.fmtNum(pt[0], 1)} pt`;
-      const hasY = Boolean(cal.homography?.H || (yAxisPref === "y2" && cal.y2Axis) || cal.yAxis);
+      const hasY = Boolean(cal.homography?.H || (effectiveY === "y2" && cal.y2Axis) || cal.yAxis);
       const yStr = hasY
         ? `${this.fmtNum(mapped.y, dp)}${mapped.yUnit ? " " + mapped.yUnit : ""}`
         : `${this.fmtNum(pt[1], 1)} pt`;
-      const yTag = yAxisPref === "y2" && cal.y2Axis ? " [Y2]" : "";
+      const yTag = effectiveY === "y2" && cal.y2Axis ? " [Y2]" : "";
       return `(${xStr}, ${yStr})${yTag}`;
+    }
+    if (cal?.scaleBar?.unitsPerPt > 0 && Array.isArray(cal.scaleBar.p1)) {
+      const u = Number(cal.scaleBar.unitsPerPt);
+      const uSuf = cal.scaleBar.unit ? ` ${cal.scaleBar.unit}` : "";
+      const dx = (pt[0] - cal.scaleBar.p1[0]) * u;
+      const dy = (pt[1] - cal.scaleBar.p1[1]) * u;
+      return `(${this.fmtNum(dx, dp)}${uSuf}, ${this.fmtNum(dy, dp)}${uSuf})`;
     }
     return `(${this.fmtNum(pt[0], 1)}, ${this.fmtNum(pt[1], 1)}) pt`;
   },
@@ -1064,5 +1076,242 @@ Object.assign(ZotMeasurePlugin, {
     };
     const txt = this.computeMeasurementInfo(tmp, cal, config, plot).shortLabel.replace(/^#0\s+/, "");
     return d.snappingToClose ? `Close loop: ${txt}` : txt;
+  },
+
+  normalizeAxisTransform(tr) {
+    if (!tr || typeof tr !== "object" || tr.type === "identity" || !tr.type) {
+      return { type: "identity" };
+    }
+    if (tr.type === "linear") {
+      const a = Number(tr.a);
+      const b = tr.b === undefined || tr.b === "" ? 0 : Number(tr.b);
+      if (!Number.isFinite(a) || Math.abs(a) <= 1e-12 || !Number.isFinite(b)) return null;
+      return { type: "linear", a, b };
+    }
+    if (tr.type === "reciprocal") {
+      const c = Number(tr.c);
+      if (!Number.isFinite(c) || Math.abs(c) <= 1e-12) return null;
+      return { type: "reciprocal", c };
+    }
+    return null;
+  },
+
+  applyAxisLinkTransform(val, tr) {
+    if (!Number.isFinite(val)) return NaN;
+    if (!tr || tr.type === "identity") return val;
+    if (tr.type === "linear") {
+      if (!Number.isFinite(tr.a) || !Number.isFinite(tr.b)) return NaN;
+      return tr.a * val + tr.b;
+    }
+    if (tr.type === "reciprocal") {
+      if (!Number.isFinite(tr.c) || Math.abs(val) <= 1e-12) return NaN;
+      return tr.c / val;
+    }
+    return NaN;
+  },
+
+  invertAxisLinkTransform(val, tr) {
+    if (!Number.isFinite(val)) return NaN;
+    if (!tr || tr.type === "identity") return val;
+    if (tr.type === "linear") {
+      if (!Number.isFinite(tr.a) || Math.abs(tr.a) <= 1e-12 || !Number.isFinite(tr.b)) return NaN;
+      return (val - tr.b) / tr.a;
+    }
+    if (tr.type === "reciprocal") {
+      if (!Number.isFinite(tr.c) || Math.abs(val) <= 1e-12) return NaN;
+      return tr.c / val;
+    }
+    return NaN;
+  },
+
+  buildOffsetAxisFromSource(srcAxis, anchorPdfPt, anchorVal) {
+    if (
+      !srcAxis ||
+      !Array.isArray(srcAxis.p1) ||
+      !Array.isArray(srcAxis.p2) ||
+      !Array.isArray(anchorPdfPt) ||
+      anchorPdfPt.length < 2
+    ) {
+      return null;
+    }
+    const mode = srcAxis.mode === "log" || srcAxis.mode === "ln" ? srcAxis.mode : "linear";
+    const ax = Number(anchorPdfPt[0]);
+    const ay = Number(anchorPdfPt[1]);
+    const av = Number(anchorVal);
+    if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(av)) return null;
+    const dx = Number(srcAxis.p2[0]) - Number(srcAxis.p1[0]);
+    const dy = Number(srcAxis.p2[1]) - Number(srcAxis.p1[1]);
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) <= 1e-9) return null;
+    let v2;
+    if (mode === "log" || mode === "ln") {
+      if (av <= 0 || srcAxis.v1 <= 0 || srcAxis.v2 <= 0) return null;
+      v2 = av * (srcAxis.v2 / srcAxis.v1);
+    } else {
+      v2 = av + (srcAxis.v2 - srcAxis.v1);
+    }
+    if (!Number.isFinite(v2) || v2 === av) return null;
+    return {
+      p1: [ax, ay],
+      p2: [ax + dx, ay + dy],
+      v1: av,
+      v2,
+      unit: String(srcAxis.unit || ""),
+      mode
+    };
+  },
+
+  clipLineToRect(p0, dir, rectPdf) {
+    if (!Array.isArray(p0) || !Array.isArray(dir) || !Array.isArray(rectPdf) || rectPdf.length < 4) {
+      return null;
+    }
+    const rx1 = Math.min(rectPdf[0], rectPdf[2]);
+    const ry1 = Math.min(rectPdf[1], rectPdf[3]);
+    const rx2 = Math.max(rectPdf[0], rectPdf[2]);
+    const ry2 = Math.max(rectPdf[1], rectPdf[3]);
+    const dx = dir[0];
+    const dy = dir[1];
+    if (Math.hypot(dx, dy) <= 1e-9) return null;
+
+    let tMin = -Infinity;
+    let tMax = Infinity;
+    if (Math.abs(dx) <= 1e-9) {
+      if (p0[0] < rx1 - 1e-6 || p0[0] > rx2 + 1e-6) return null;
+    } else {
+      let tx1 = (rx1 - p0[0]) / dx;
+      let tx2 = (rx2 - p0[0]) / dx;
+      if (tx1 > tx2) [tx1, tx2] = [tx2, tx1];
+      tMin = Math.max(tMin, tx1);
+      tMax = Math.min(tMax, tx2);
+    }
+    if (Math.abs(dy) <= 1e-9) {
+      if (p0[1] < ry1 - 1e-6 || p0[1] > ry2 + 1e-6) return null;
+    } else {
+      let ty1 = (ry1 - p0[1]) / dy;
+      let ty2 = (ry2 - p0[1]) / dy;
+      if (ty1 > ty2) [ty1, ty2] = [ty2, ty1];
+      tMin = Math.max(tMin, ty1);
+      tMax = Math.min(tMax, ty2);
+    }
+    if (!Number.isFinite(tMin) || !Number.isFinite(tMax) || tMax < tMin) return null;
+    return [
+      [p0[0] + tMin * dx, p0[1] + tMin * dy],
+      [p0[0] + tMax * dx, p0[1] + tMax * dy]
+    ];
+  },
+
+  mapAxisValueToPlotLine(plot, targetAxis, dataVal, yAxisPref = "y1") {
+    const cal = plot?.calibration;
+    const rect = plot?.rectPdf;
+    if (!cal || !Array.isArray(rect) || rect.length < 4 || !Number.isFinite(dataVal)) return null;
+    const yAx = yAxisPref === "y2" && cal.y2Axis ? cal.y2Axis : cal.yAxis;
+
+    if (cal.homography?.H) {
+      const corners = [
+        [rect[0], rect[1]],
+        [rect[2], rect[1]],
+        [rect[2], rect[3]],
+        [rect[0], rect[3]]
+      ].map((c) => this.mapPointToPlotXY(c, cal, yAxisPref));
+      const xs = corners.map((c) => c.x).filter(Number.isFinite);
+      const ys = corners.map((c) => c.y).filter(Number.isFinite);
+      if (!xs.length || !ys.length) return null;
+      const a = targetAxis === "x"
+        ? this.plotXYToPdfPoint(dataVal, Math.min(...ys), cal, yAxisPref)
+        : this.plotXYToPdfPoint(Math.min(...xs), dataVal, cal, yAxisPref);
+      const b = targetAxis === "x"
+        ? this.plotXYToPdfPoint(dataVal, Math.max(...ys), cal, yAxisPref)
+        : this.plotXYToPdfPoint(Math.max(...xs), dataVal, cal, yAxisPref);
+      if (!a || !b) return null;
+      const clipped = this.clipLineToRect(a, [b[0] - a[0], b[1] - a[1]], rect);
+      if (!clipped) return null;
+      return {
+        p1: clipped[0],
+        p2: clipped[1],
+        mid: [(clipped[0][0] + clipped[1][0]) / 2, (clipped[0][1] + clipped[1][1]) / 2],
+        unit: targetAxis === "x" ? cal.homography.xUnit || "" : cal.homography.yUnit || ""
+      };
+    }
+
+    if (targetAxis === "x") {
+      const ax = cal.xAxis;
+      if (!ax) return null;
+      const tx = this.axisTFromValue(dataVal, ax);
+      if (!Number.isFinite(tx)) return null;
+      const basePt = [ax.p1[0] + tx * (ax.p2[0] - ax.p1[0]), ax.p1[1] + tx * (ax.p2[1] - ax.p1[1])];
+      const dir = yAx ? [yAx.p2[0] - yAx.p1[0], yAx.p2[1] - yAx.p1[1]] : [0, 1];
+      const clipped = this.clipLineToRect(basePt, dir, rect);
+      if (!clipped) return null;
+      return {
+        p1: clipped[0],
+        p2: clipped[1],
+        mid: [(clipped[0][0] + clipped[1][0]) / 2, (clipped[0][1] + clipped[1][1]) / 2],
+        unit: ax.unit || ""
+      };
+    }
+
+    if (targetAxis === "y") {
+      if (!yAx) return null;
+      const ty = this.axisTFromValue(dataVal, yAx);
+      if (!Number.isFinite(ty)) return null;
+      const basePt = [yAx.p1[0] + ty * (yAx.p2[0] - yAx.p1[0]), yAx.p1[1] + ty * (yAx.p2[1] - yAx.p1[1])];
+      const dir = cal.xAxis ? [cal.xAxis.p2[0] - cal.xAxis.p1[0], cal.xAxis.p2[1] - cal.xAxis.p1[1]] : [1, 0];
+      const clipped = this.clipLineToRect(basePt, dir, rect);
+      if (!clipped) return null;
+      return {
+        p1: clipped[0],
+        p2: clipped[1],
+        mid: [(clipped[0][0] + clipped[1][0]) / 2, (clipped[0][1] + clipped[1][1]) / 2],
+        unit: yAx.unit || ""
+      };
+    }
+    return null;
+  },
+
+  computeLinkedAxisProjections(session, sourcePlot, sourcePt, yAxisPref = "y1", { samePageOnly = true } = {}) {
+    if (!session?.plots?.length || !sourcePlot?.axisLinks || !Array.isArray(sourcePt) || sourcePt.length < 2) {
+      return [];
+    }
+    const cal = sourcePlot.calibration;
+    if (!cal) return [];
+    const mapped = this.mapPointToPlotXY(sourcePt, cal, yAxisPref);
+    const results = [];
+    for (const srcAxis of ["x", "y"]) {
+      const srcLink = sourcePlot.axisLinks[srcAxis];
+      if (!srcLink?.groupId) continue;
+      const hasSrcCal = srcAxis === "x"
+        ? Boolean(cal.homography?.H || cal.xAxis)
+        : Boolean(cal.homography?.H || cal.yAxis || cal.y2Axis);
+      if (!hasSrcCal) continue;
+      const vSrc = srcAxis === "x" ? mapped.x : mapped.y;
+      const vGroup = this.invertAxisLinkTransform(vSrc, srcLink.transform);
+      if (!Number.isFinite(vGroup)) continue;
+
+      for (const dstPlot of session.plots) {
+        if (!dstPlot || dstPlot.id === sourcePlot.id) continue;
+        if (samePageOnly && dstPlot.pageIndex !== sourcePlot.pageIndex) continue;
+        if (!dstPlot.axisLinks) continue;
+        for (const dstAxis of ["x", "y"]) {
+          const dstLink = dstPlot.axisLinks[dstAxis];
+          if (dstLink?.groupId !== srcLink.groupId) continue;
+          const vDst = this.applyAxisLinkTransform(vGroup, dstLink.transform);
+          if (!Number.isFinite(vDst)) continue;
+          const line = this.mapAxisValueToPlotLine(dstPlot, dstAxis, vDst, yAxisPref);
+          if (!line) continue;
+          results.push({
+            plot: dstPlot,
+            srcAxis,
+            dstAxis,
+            groupId: srcLink.groupId,
+            value: vDst,
+            groupValue: vGroup,
+            unit: line.unit || "",
+            p1: line.p1,
+            p2: line.p2,
+            mid: line.mid
+          });
+        }
+      }
+    }
+    return results;
   }
 });

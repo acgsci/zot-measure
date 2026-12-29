@@ -1,7 +1,7 @@
 /* global Zotero, Cu, Components, ChromeUtils, Services */
 
 var PLUGIN_ID = "zot-measure@acgsci.github.io";
-var PLUGIN_VERSION = "1.5.1";
+var PLUGIN_VERSION = "1.7.0";
 var BUTTON_GROUP_ID = "zotero-zot-measure-group";
 var BUTTON_ID = "zotero-zot-measure-btn";
 var MENU_BTN_ID = "zotero-zot-measure-menu-btn";
@@ -26,7 +26,8 @@ var TOOL_LABELS = {
   polyline: "Polyline",
   point: "Point",
   angle: "Angle",
-  circle: "Circle"
+  circle: "Circle",
+  linkAnchor: "Link Axis Anchor"
 };
 
 var TOOL_HOTKEYS = {
@@ -55,7 +56,8 @@ var TOOL_SHORT_LABELS = {
   point: "Point",
   angle: "Angle",
   circle: "Circle",
-  select: "Select"
+  select: "Select",
+  linkAnchor: "Anchor"
 };
 
 var SERIES_COLORS = [
@@ -185,6 +187,25 @@ var ZotMeasurePlugin = {
     } catch (err) {
       Zotero.debug(`[ZotMeasure] registerObserver skipped: ${err}`);
     }
+    this.itemNotifierID = null;
+    this._internalDeleteKeys = new Set();
+    try {
+      if (Zotero.Notifier?.registerObserver) {
+        this.itemNotifierID = Zotero.Notifier.registerObserver(
+          {
+            notify: (event, type, ids, extraData) => {
+              Promise.resolve(
+                this.handleItemNotifierEvent?.(event, type, ids, extraData)
+              ).catch((err) => Zotero.debug(`[ZotMeasure] notifier error: ${err}`));
+            }
+          },
+          ["item"],
+          "zotMeasure"
+        );
+      }
+    } catch (err) {
+      Zotero.debug(`[ZotMeasure] Notifier registerObserver skipped: ${err}`);
+    }
     this.toolbarListener = (event) => this.onRenderToolbar(event);
     Zotero.Reader.registerEventListener(
       "renderToolbar",
@@ -259,6 +280,15 @@ var ZotMeasurePlugin = {
       }
       this.prefObserverSymbol = null;
     }
+    if (this.itemNotifierID != null && Zotero.Notifier?.unregisterObserver) {
+      try {
+        Zotero.Notifier.unregisterObserver(this.itemNotifierID);
+      } catch (_) {
+        // Ignore
+      }
+      this.itemNotifierID = null;
+    }
+    try { this._internalDeleteKeys?.clear?.(); } catch (_) {}
     this._cachedConfig = null;
 
     if (this.toolbarListener) {
@@ -459,6 +489,10 @@ var ZotMeasurePlugin = {
       tool: "area", // Step 1: select a plot area first
       displayMode: "smart", // "smart" (last + hover) | "all" | "marks" | "off"
       axisGuidesActive: false,
+      linkedGuidesActive: true,
+      syncSampleActive: false,
+      axisGroups: Object.create(null),
+      _pendingAxisLink: null,
       hoveredMeas: null,
       hoverPt: null,
       hoverPageIndex: null,
@@ -539,6 +573,7 @@ var ZotMeasurePlugin = {
     session.cKeyHeld = false;
     if (session.keyHandler) {
       this.safeCall(() => {
+        session.viewerWin?.removeEventListener("keydown", session.keyHandler, true);
         session.viewerDoc?.removeEventListener("keydown", session.keyHandler, true);
         session.toolbarDoc?.removeEventListener("keydown", session.keyHandler, true);
       });
@@ -546,6 +581,7 @@ var ZotMeasurePlugin = {
     }
     if (session.keyUpHandler) {
       this.safeCall(() => {
+        session.viewerWin?.removeEventListener("keyup", session.keyUpHandler, true);
         session.viewerDoc?.removeEventListener("keyup", session.keyUpHandler, true);
         session.toolbarDoc?.removeEventListener("keyup", session.keyUpHandler, true);
       });
@@ -587,6 +623,15 @@ var ZotMeasurePlugin = {
     if (session._hudResizeCleanup) {
       this.safeCall(() => session._hudResizeCleanup());
       session._hudResizeCleanup = null;
+    }
+    if (session._annSelectCleanup) {
+      this.safeCall(() => session._annSelectCleanup());
+      session._annSelectCleanup = null;
+    }
+    if (session.toolCursorEl) {
+      this.safeCall(() => session.toolCursorEl.remove());
+      this.injectedElements.delete(session.toolCursorEl);
+      session.toolCursorEl = null;
     }
     if (session.loupeEl) {
       this.safeCall(() => session.loupeEl.remove());
@@ -710,6 +755,18 @@ var ZotMeasurePlugin = {
       if (id > maxId) maxId = id;
     }
     return maxId + 1;
+  },
+
+  renumberSeriesPoints(plot, seriesId) {
+    if (!plot || !Array.isArray(plot.measurements)) return;
+    const defaultSid = plot.series?.[0]?.id || 1;
+    const targetSid = Number(seriesId) || defaultSid;
+    let seq = 1;
+    for (const m of plot.measurements) {
+      if (m.type !== "point") continue;
+      if ((Number(m.seriesId) || defaultSid) !== targetSid) continue;
+      m.id = seq++;
+    }
   },
 
   normalizePlotMeasurementIds(measurements, plotId, defaultSeriesId = 1) {

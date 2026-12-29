@@ -1,7 +1,26 @@
-/* global Zotero, Components, ZotMeasurePlugin, PLUGIN_ID, PLUGIN_VERSION */
+/* global Zotero, Components, IOUtils, ZotMeasurePlugin, PLUGIN_ID, PLUGIN_VERSION */
 // File, note, SVG, batch & clipboard exporters (Option A: unified one-row-per-point schema)
 
 Object.assign(ZotMeasurePlugin, {
+  dataURLToUint8Array(dataUrl) {
+    const m = /^data:[^;]+;base64,([A-Za-z0-9+/=\r\n]+)$/.exec(String(dataUrl || ""));
+    if (!m) return null;
+    const b64 = m[1].replace(/\s+/g, "");
+    const dec = typeof atob === "function"
+      ? atob
+      : (typeof Zotero !== "undefined" ? Zotero.getMainWindow?.()?.atob : null);
+    if (typeof dec === "function") {
+      const bin = dec(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+    if (typeof Buffer !== "undefined") {
+      return new Uint8Array(Buffer.from(b64, "base64"));
+    }
+    return null;
+  },
+
   escapeHTML(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -318,6 +337,7 @@ Object.assign(ZotMeasurePlugin, {
   buildCSVExport(plots, config, { prefixHeaders = [], getPrefixCols = null, includeEmptyPlots = true } = {}) {
     const hasPolar = plots.some((p) => Boolean(p?.calibration?.polar));
     const hasTernary = plots.some((p) => Boolean(p?.calibration?.ternary));
+    const hasAxisLinks = plots.some((p) => Boolean(p?.axisLinks && (p.axisLinks.x || p.axisLinks.y)));
     const headers = [
       ...prefixHeaders,
       "Plot", "Page", "ID", "Series", "Type", "YAxis",
@@ -327,14 +347,21 @@ Object.assign(ZotMeasurePlugin, {
       "DeltaX", "DeltaY", "AngleDeg", "AngleRad",
       ...(hasPolar ? ["PolarR", "PolarTheta", "PolarThetaUnit"] : []),
       ...(hasTernary ? ["TernA", "TernB", "TernC"] : []),
+      ...(hasAxisLinks ? ["AxisGroup"] : []),
       "PlotNote", "Calibration"
     ];
     const rows = [this.formatCSVRow(headers)];
-    const blankMidCount = headers.length - prefixHeaders.length - 4;
+    const blankMidCount = headers.length - prefixHeaders.length - (hasAxisLinks ? 5 : 4);
+    const fmtAxisGroup = (p) =>
+      ["x", "y"]
+        .filter((a) => p?.axisLinks?.[a]?.groupId)
+        .map((a) => `${a}:${p.axisLinks[a].groupId}`)
+        .join("; ");
 
     for (const plot of plots) {
       const prefix = typeof getPrefixCols === "function" ? getPrefixCols(plot) : [];
       const calStr = this.formatCalibrationSummary(plot.calibration);
+      const agStr = hasAxisLinks ? [fmtAxisGroup(plot)] : [];
       const tidyRows = this.collectPlotExportRows(plot, config);
       if (!tidyRows.length) {
         if (includeEmptyPlots) {
@@ -344,6 +371,7 @@ Object.assign(ZotMeasurePlugin, {
               plot.label,
               plot.pageIndex + 1,
               ...Array(Math.max(0, blankMidCount)).fill(""),
+              ...agStr,
               plot.note || "",
               calStr
             ])
@@ -358,6 +386,7 @@ Object.assign(ZotMeasurePlugin, {
             plot.label,
             plot.pageIndex + 1,
             ...this.exportRowCSVFields(row, { hasPolar, hasTernary }),
+            ...agStr,
             plot.note || "",
             calStr
           ])
@@ -365,6 +394,80 @@ Object.assign(ZotMeasurePlugin, {
       }
     }
     return "\uFEFF" + rows.join("\n") + "\n";
+  },
+
+  buildSyncedWideCSVExport(plots, config) {
+    const dp = Number.isInteger(config?.decimalPlaces) ? config.decimalPlaces : 3;
+    const fmt = (v) => (Number.isFinite(v) ? this.fmtNum(v, dp) : "");
+    const groupIds = [];
+    const seenGroups = new Set();
+    for (const plot of plots || []) {
+      for (const ax of ["x", "y"]) {
+        const gid = plot?.axisLinks?.[ax]?.groupId;
+        if (gid && !seenGroups.has(gid)) {
+          seenGroups.add(gid);
+          groupIds.push(gid);
+        }
+      }
+    }
+    if (!groupIds.length) return "";
+
+    const outRows = [];
+    for (const gid of groupIds) {
+      const members = [];
+      for (const plot of plots || []) {
+        const linkAxis = plot?.axisLinks?.x?.groupId === gid
+          ? "x"
+          : plot?.axisLinks?.y?.groupId === gid
+            ? "y"
+            : null;
+        if (!linkAxis) continue;
+        const pts = (plot.measurements || []).filter((m) => m.type === "point" && m.points?.length);
+        if (pts.length) members.push({ plot, linkAxis, link: plot.axisLinks[linkAxis], pts });
+      }
+      if (!members.length) continue;
+
+      const bySharedVal = new Map();
+      const plotUnits = members.map(() => "");
+      let sharedUnit = "";
+      members.forEach((mem, idx) => {
+        const cal = mem.plot.calibration;
+        for (const m of mem.pts) {
+          const yPref = m.yAxis === "y2" && cal?.y2Axis ? "y2" : "y1";
+          const mapped = this.mapPointToPlotXY(m.points[0], cal, yPref);
+          const sharedRaw = mem.linkAxis === "x" ? mapped.x : mapped.y;
+          const otherVal = mem.linkAxis === "x" ? mapped.y : mapped.x;
+          const otherUnit = mem.linkAxis === "x" ? (mapped.yUnit || "") : (mapped.xUnit || "");
+          if (!sharedUnit && (!mem.link.transform || mem.link.transform.type === "identity")) {
+            sharedUnit = mem.linkAxis === "x" ? (mapped.xUnit || "") : (mapped.yUnit || "");
+          }
+          if (!plotUnits[idx] && otherUnit) plotUnits[idx] = otherUnit;
+          const vGroup = this.invertAxisLinkTransform(sharedRaw, mem.link.transform);
+          if (!Number.isFinite(vGroup) || !Number.isFinite(otherVal)) continue;
+          const key = fmt(vGroup);
+          if (!bySharedVal.has(key)) {
+            bySharedVal.set(key, { num: vGroup, vals: Array(members.length).fill("") });
+          }
+          const slot = bySharedVal.get(key).vals;
+          slot[idx] = slot[idx] ? `${slot[idx]}; ${fmt(otherVal)}` : fmt(otherVal);
+        }
+      });
+      if (!bySharedVal.size) continue;
+
+      const header = [
+        "Group",
+        sharedUnit ? `SharedAxis (${sharedUnit})` : "SharedAxis",
+        ...members.map((mem, idx) =>
+          plotUnits[idx] ? `${mem.plot.label} (${plotUnits[idx]})` : mem.plot.label
+        )
+      ];
+      outRows.push(this.formatCSVRow(header));
+      const sorted = Array.from(bySharedVal.entries()).sort((a, b) => a[1].num - b[1].num);
+      for (const [key, entry] of sorted) {
+        outRows.push(this.formatCSVRow([gid, key, ...entry.vals]));
+      }
+    }
+    return outRows.length ? "\uFEFF" + outRows.join("\n") + "\n" : "";
   },
 
   buildPointsCSVExport(plots, config) {
@@ -601,7 +704,7 @@ Object.assign(ZotMeasurePlugin, {
       : (typeof PLUGIN_ID !== "undefined" ? PLUGIN_ID : "zot-measure@acgsci.github.io");
     const pluginVersion = typeof this.getPluginVersion === "function"
       ? this.getPluginVersion()
-      : (typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.5.1");
+      : (typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.7.0");
     return {
       format: "zot-measure-export",
       schemaVersion: 1,
@@ -657,16 +760,55 @@ Object.assign(ZotMeasurePlugin, {
         return;
       }
     }
+    let syncedWideContent = "";
+    if (fmt === "synced-csv") {
+      syncedWideContent = this.buildSyncedWideCSVExport(session.plots, config);
+      if (!syncedWideContent) {
+        this.showToast("No point measurements in linked plots to export.", 3500);
+        return;
+      }
+    }
     const extMap = {
       csv: ["csv", "CSV Spreadsheet", `${safeTitle}-zot-measure.csv`],
       "points-csv": ["csv", "Tidy Points CSV", `${safeTitle}-zot-measure-points.csv`],
+      "synced-csv": ["csv", "Synced Wide CSV", `${safeTitle}-zot-measure-synced.csv`],
       md: ["md", "Markdown Document", `${safeTitle}-zot-measure.md`],
       json: ["json", "JSON Data", `${safeTitle}-zot-measure.json`],
-      svg: ["svg", "Vector SVG Overlay", `${safeTitle}-zot-measure.svg`]
+      svg: ["svg", "Vector SVG Overlay", `${safeTitle}-zot-measure.svg`],
+      png: ["png", "PNG Image (with PDF)", `${safeTitle}-zot-measure.png`],
+      "svg-pdf": ["svg", "SVG with Embedded PDF", `${safeTitle}-zot-measure-with-pdf.svg`]
     };
+    const activePlot = this.getActivePlot(session) || session.plots[0];
+    let renderedDataUrl = null;
+    if (fmt === "png" || fmt === "svg-pdf") {
+      renderedDataUrl = this.renderAreaThumbnailDataURL(session, activePlot, config, {
+        maxDim: 2400,
+        bakeOverlay: fmt === "png"
+      });
+      if (!renderedDataUrl) {
+        this.showToast("Scroll the plot's page into view first to render the PDF image.", 3500);
+        return;
+      }
+    }
     const [ext, extLabel, defaultFile] = extMap[fmt] || extMap.csv;
     const filePath = await this.pickSaveFile(defaultFile, ext, extLabel);
     if (!filePath) return;
+
+    if (fmt === "png") {
+      const bytes = this.dataURLToUint8Array(renderedDataUrl);
+      if (!bytes) {
+        this.showToast("Failed to encode plot image as PNG.", 3500);
+        return;
+      }
+      try {
+        await IOUtils.write(filePath, bytes);
+      } catch (err) {
+        this.showToast(`Failed to write PNG file: ${err?.message || err}`, 3500);
+        return;
+      }
+      this.showToast(`Exported ${activePlot.label} as PNG (with PDF background).`, 3500);
+      return;
+    }
 
     let content = "";
     const totalMeas = session.plots.reduce((acc, p) => acc + p.measurements.length, 0);
@@ -674,10 +816,13 @@ Object.assign(ZotMeasurePlugin, {
     if (fmt === "json") {
       content = JSON.stringify(this.buildJSONExport(session.plots, config, rawTitle), null, 2) + "\n";
     } else if (fmt === "svg") {
-      const activePlot = this.getActivePlot(session) || session.plots[0];
       content = this.buildPlotSVG(activePlot, config);
+    } else if (fmt === "svg-pdf") {
+      content = this.buildPlotSVG(activePlot, config, { backgroundDataUrl: renderedDataUrl });
     } else if (fmt === "points-csv") {
       content = this.buildPointsCSVExport(session.plots, config);
+    } else if (fmt === "synced-csv") {
+      content = syncedWideContent;
     } else if (fmt === "csv") {
       content = this.buildCSVExport(session.plots, config);
     } else {
@@ -685,10 +830,14 @@ Object.assign(ZotMeasurePlugin, {
     }
 
     await Zotero.File.putContentsAsync(filePath, content);
-    this.showToast(
-      `Exported ${session.plots.length} plot(s) (${totalMeas} measurement(s)) to ${fmt.toUpperCase()}.`,
-      3500
-    );
+    if (fmt === "svg-pdf") {
+      this.showToast(`Exported ${activePlot.label} as SVG (with PDF background).`, 3500);
+    } else {
+      this.showToast(
+        `Exported ${session.plots.length} plot(s) (${totalMeas} measurement(s)) to ${fmt.toUpperCase()}.`,
+        3500
+      );
+    }
   },
 
   buildPlotTableHeaders(plot, rows) {
@@ -786,7 +935,7 @@ Object.assign(ZotMeasurePlugin, {
     this.showToast(`Copied ${plot.label} (${plot.measurements.length} measurement(s)) as ${format.toUpperCase()} to clipboard.`, 3000);
   },
 
-  buildPlotSVG(plot, config) {
+  buildPlotSVG(plot, config, { backgroundDataUrl = null } = {}) {
     const [x1, y1, x2, y2] = plot.rectPdf;
     const w = Math.max(10, x2 - x1);
     const h = Math.max(10, y2 - y1);
@@ -825,6 +974,9 @@ Object.assign(ZotMeasurePlugin, {
     const els = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w.toFixed(2)} ${h.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}">`,
       `  <title>${esc(plot.label || "ZotMeasure Plot")}</title>`,
+      ...(typeof backgroundDataUrl === "string" && /^data:image\/(png|jpeg|webp);base64,/i.test(backgroundDataUrl)
+        ? [`  <image href="${esc(backgroundDataUrl)}" x="0" y="0" width="${w.toFixed(2)}" height="${h.toFixed(2)}" preserveAspectRatio="none"/>`]
+        : []),
       `  <rect x="0" y="0" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="none" stroke="${saveColor}" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,3"/>`
     ];
 

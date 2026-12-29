@@ -2,9 +2,39 @@
 
 All notable changes to ZotMeasure are documented in this file.
 
+## v1.7.0 - 2026-12-29
+
+- Added Shared Axes across plots in the same PDF (`Calibrate [2]` -> `Link Axis to Plot...`, hotkey `K`): supports `X -> X`, `Y -> Y`, `Both X & Y`, and cross-axis `X -> Y` / `Y -> X` links.
+- Supported three alignment modes (`Stacked / Same Line`, `Offset` with 1 anchor click, and `Use Own Calibration` in data space) plus optional `Identity`, `Linear (v2 = a*v1 + b)`, and `Reciprocal (v2 = c / v1)` transforms for differing units or scales.
+- Added `Linked Guides` (`L`) and `Sync Sample` (`S`) toggles inside `View`, keeping Row 1 of the toolbar unchanged while showing a contextual `Sync ON` chip and `X<->Plot N` status pill indicator on Row 2 (clicking opens `Edit Calibration` / `Unlink Axes`).
+- Persisted optional `axisLinks` per plot and `axisGroups` on the store envelope (omitted when unused), added conditional `AxisGroup` column to CSV export, and added `Export Synced Wide CSV...` (`S`) to the `Export [6]` menu when linked plots exist.
+
+## v1.6.0 - 2026-12-29
+
+- Renumbered remaining point IDs sequentially when deleting a point from the `Pts` popover or via `Select` + `Delete`/`Backspace`, syncing updated IDs on save.
+- Fixed `Backspace` and other hotkeys firing while typing inside text inputs (such as the hex color field) and renamed the series color picker header to `Pick Point Series Color`.
+- Attached viewer key listeners to `viewerWin` in capture mode with normalized lowercase matching and `stopImmediatePropagation()` so single-key hotkeys (including `p`) work reliably without Shift before PDF.js shortcuts.
+- Added a compact floating tool indicator badge next to the cursor when a tool is active (and prefixed the loupe readout with the active tool name).
+- Updated `Show: Smart` plot outlines to stay visible when a tool or calibration/measure menu is active, and to show all plot outlines on the page while `Plot Area` is active.
+- Colored plot outlines amber when unsaved and green when saved, flashed plot outlines green on save, and synced unsaved/saved colors (`#f19837` / `#5fb236`) to the associated Zotero annotation.
+- Added undo toast hints after deleting points, live point hover highlighting from the `Pts` popover, live hex color swatch preview in the series color picker (reverted on cancel), multi-plot unsaved counts on `Save [4]`, and `(uncal)` warnings on the cursor tool badge for uncalibrated plots.
+- Fixed open dropdowns and popovers (`View`, `Calibrate`, `Measure`, `Export`, `Pts`, series color picker, and `?` help) so clicking their toggle button closes them cleanly instead of re-opening.
+- Enabled selecting an existing plot by clicking inside it or activating its Zotero annotation (with auto-import when tagged `zot-measurement`), enabling `Calibrate`, `Measure`, `Export`, and `Delete Plot` immediately.
+- Added `Export Active Plot PNG (with PDF)` (up to 2400 px baked PNG for slides) and `Export Active Plot SVG (with PDF)` (vector overlays over an embedded PDF raster image) to the `Export [6]` menu, plus parameterized `renderAreaThumbnailDataURL()`.
+- Registered a Zotero `Notifier` observer for external annotation `delete`/`trash` events (cleaning up the store note on permanent deletion while marking trashed plots recoverable), ignored trashed annotations during import/pruning, and compacted `serializePlotPayload()` by omitting empty default fields.
+- Added a deterministic `fnv1a64` integrity checksum to the `ZotMeasure Data` note envelope, `inspectStoreNoteForAttachment()`, hydration validation warnings, `repairStoreNoteFromSession()`, and a contextual `Store !` HUD health badge and repair menu.
+
 ## v1.5.1 - 2026-12-29
 
 - Combined the separate drag handle and collapse/expand button into a single unified toolbar handle button aligned above `?` on Row 2: click (or `M`) toggles collapse/expand, drag (`>= 4 px`) repositions, and right-click or `Shift+click` recenters.
+- Fixed `Alt+Shift+M` shortcut detection (`ev.code === "KeyM"`, deduplicated listener attached across toolbar, main window, and reader iframe docs).
+- Fixed fast toolbar dragging by capturing pointer events on the handle (`setPointerCapture` + `pointercancel`/`blur` cleanup).
+- Activated the associated Zotero annotation when switching plots in the dropdown, deselected the plot when clicking outside, and allowed `Plot Area` and `Calibrate`/`Measure` to mutually deselect.
+- Hid plot area outlines in `Show: Smart` mode unless hovered, fixed `Show:` button label updates by moving `formatMeasurementLabelLines()` onto `ZotMeasurePlugin`, and locked button widths (`Plot Area`, `Calibrate`, `Measure`, `Save`).
+- Removed the plot rename pencil button, widened the plot dropdown, and enabled double-click inline rename directly on the dropdown (plus `unselected` state when clicking outside plots).
+- Showed live series statistics in the dynamic readout when hovering points in a series, positioned the `Export` menu near the toolbar button on click vs. beside the plot on hotkey `6`, and included `scaleBar` calibration in loupe/cursor coordinates.
+- Supported all calibration modes in loupe/cursor coordinates (including `y2Axis`-only fallback), re-applied top-centering on `Alt+Shift+M` when no custom drag position is saved, and displayed the loupe immediately on hotkey press before moving the mouse.
+- Removed the series rename pencil button, added double-click inline rename on the series dropdown, and made the series color swatch open a picker with Zotero's 8 default highlight colors and a hex input.
 
 ## v1.5.0 - 2026-12-29
 

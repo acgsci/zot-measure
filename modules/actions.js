@@ -12,22 +12,37 @@ Object.assign(ZotMeasurePlugin, {
     if (!session) return;
     this.closeAllMenus(session);
     if (key !== "area" && !this.getActivePlot(session)) {
-      session.tool = "area";
-      session.draft = null;
-      this.updateHUD(session, "Select a Plot Area first (click 2 corners)");
-      return;
+      if (session.plots.length === 1) {
+        session.activePlotId = session.plots[0].id;
+      } else {
+        session.tool = session.plots.length ? null : "area";
+        session.draft = null;
+        this.updateHUD(
+          session,
+          session.plots.length
+            ? "Select a plot from the dropdown or click inside one first"
+            : "Select a Plot Area first (click 2 corners)"
+        );
+        return;
+      }
     }
     if (session.tool === key) {
       session.tool = null;
       session.draft = null;
       session.selectedTarget = null;
+      this.hideToolCursorBadge?.(session);
       this.renderAllOverlays(session);
       this.updateHUD(session, `${TOOL_LABELS[key] || key} deselected`);
       return;
     }
     session.tool = key;
     session.draft = null;
-    if (key !== "select") session.selectedTarget = null;
+    if (key === "area") {
+      session.activePlotId = null;
+      session.selectedTarget = null;
+    } else if (key !== "select") {
+      session.selectedTarget = null;
+    }
     this.renderAllOverlays(session);
     this.updateHUD(session);
   },
@@ -102,7 +117,11 @@ Object.assign(ZotMeasurePlugin, {
     const session = this.sessions.get(reader);
     if (!session) return;
     session.loupeActive = !session.loupeActive;
-    if (!session.loupeActive) this.hideLoupe(session);
+    if (session.loupeActive) {
+      this.showLoupeAtLastCursor?.(session);
+    } else {
+      this.hideLoupe(session);
+    }
     this.updateHUD(session, `Magnifier Loupe: ${session.loupeActive ? "ON" : "OFF"}`);
   },
 
@@ -478,5 +497,50 @@ Object.assign(ZotMeasurePlugin, {
         : "Regression ON (add 2+ points in a series to display)"
       : "Regression overlay OFF";
     this.updateHUD(session, msg);
+  },
+
+  toggleLinkedGuides(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    session.linkedGuidesActive = !(session.linkedGuidesActive !== false);
+    if (session.hoverPageIndex != null) {
+      this.renderPageOverlay(session, session.hoverPageIndex, { draftOnly: true });
+    }
+    this.updateHUD(session, `Linked guides: ${session.linkedGuidesActive ? "ON" : "OFF"}`);
+  },
+
+  toggleSyncSample(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return;
+    session.syncSampleActive = !session.syncSampleActive;
+    this.updateHUD(session, `Sync Sample: ${session.syncSampleActive ? "ON" : "OFF"}`);
+  },
+
+  unlinkPlotAxes(session, plot, axisKey = null) {
+    if (!session || !plot?.axisLinks) return;
+    this.pushHistory(session, "Unlink Axis");
+    if (axisKey && (axisKey === "x" || axisKey === "y")) {
+      delete plot.axisLinks[axisKey];
+      if (!Object.keys(plot.axisLinks).length) plot.axisLinks = null;
+    } else {
+      plot.axisLinks = null;
+    }
+    plot.dirty = true;
+    this.renderAllOverlays(session);
+    this.updateHUD(session, `Unlinked axis on ${plot.label}`);
+  },
+
+  formatPlotLinkSummary(session, plot) {
+    if (!plot?.axisLinks) return "";
+    const parts = [];
+    for (const ax of ["x", "y"]) {
+      const l = plot.axisLinks[ax];
+      if (!l?.groupId) continue;
+      const peer = (session?.plots || []).find(
+        (p) => p.id !== plot.id && (p.axisLinks?.x?.groupId === l.groupId || p.axisLinks?.y?.groupId === l.groupId)
+      );
+      parts.push(`${ax.toUpperCase()}⇄${peer ? peer.label : l.groupId}`);
+    }
+    return parts.join(" ");
   }
 });
