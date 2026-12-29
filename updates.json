@@ -5,7 +5,7 @@
         {
           "version": "1.5.1",
           "update_link": "https://github.com/acgsci/zot-measure/releases/download/v1.5.1/zot-measure-v1.5.1.xpi",
-          "update_hash": "sha256:123f5a3ed2f66a0bf3f67e357887a7a528505d0c549557edd430d67eb694acf9",
+          "update_hash": "sha256:bb90d8ec8eb25ea0f65458a47966a361930f55a2cc7c17dff9f2fdc1551efaa4",
           "applications": {
             "zotero": {
               "strict_min_version": "10.0",
