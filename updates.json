@@ -3,9 +3,9 @@
     "zot-measure@acgsci.github.io": {
       "updates": [
         {
-          "version": "1.7.0",
-          "update_link": "https://github.com/acgsci/zot-measure/releases/download/v1.7.0/zot-measure-v1.7.0.xpi",
-          "update_hash": "sha256:bbde00bb0fd9902f558a4ad111ff6d6f1ec825e050cbe35dca9ad901bc05525f",
+          "version": "1.6.0",
+          "update_link": "https://github.com/acgsci/zot-measure/releases/download/v1.6.0/zot-measure-v1.6.0.xpi",
+          "update_hash": "sha256:51d69bfaf48beca9723779e31768f4b23d6236e92f7be0a835e582ea37c1421a",
           "applications": {
             "zotero": {
               "strict_min_version": "10.0",
