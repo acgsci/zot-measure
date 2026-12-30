@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="170" viewBox="0 0 260 170" role="img" aria-label="Select / Edit">
+  <rect x="4" y="4" width="252" height="162" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <!-- Subtle plot grid -->
+  <g stroke="#e2e8f0" stroke-width="0.8">
+    <line x1="28" y1="30" x2="240" y2="30"/>
+    <line x1="28" y1="64" x2="240" y2="64"/>
+    <line x1="28" y1="98" x2="240" y2="98"/>
+    <line x1="81" y1="26" x2="81" y2="134"/>
+    <line x1="134" y1="26" x2="134" y2="134"/>
+    <line x1="187" y1="26" x2="187" y2="134"/>
+  </g>
+  <!-- Axes -->
+  <line x1="28" y1="134" x2="240" y2="134" stroke="#64748b" stroke-width="1.2"/>
+  <line x1="28" y1="134" x2="28" y2="26" stroke="#64748b" stroke-width="1.2"/>
+  <!-- Top title -->
+  <text x="14" y="18.5" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">Select / Edit</text>
+  <rect x="226.0" y="8" width="20.0" height="14" rx="3.5" fill="#eef1f5" stroke="#cbd5e1" stroke-width="0.8"/>
+  <text x="236.0" y="18" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.2" font-weight="600" fill="#334155" text-anchor="middle">S</text>
+  <!-- Selected line with yellow halo -->
+  <line x1="66" y1="104" x2="152" y2="62" stroke="#facc15" stroke-opacity="0.7" stroke-width="7.5" stroke-linecap="round"/>
+  <line x1="66" y1="104" x2="152" y2="62" stroke="#2ea8e5" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="66" cy="104" r="7" fill="none" stroke="#facc15" stroke-width="2"/>
+  <circle cx="152" cy="62" r="7" fill="none" stroke="#facc15" stroke-width="2"/>
+  <circle cx="66" cy="104" r="3.6" fill="#2ea8e5" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="152" cy="62" r="3.6" fill="#2ea8e5" stroke="#ffffff" stroke-width="1.2"/>
+  <rect x="86" y="45" width="44" height="14" rx="3" fill="#ffffff" stroke="#f59e0b" stroke-width="0.9"/>
+  <text x="108" y="54.8" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8" font-weight="600" fill="#92400e" text-anchor="middle">d=4.4</text>
+  <!-- Selected point with yellow halo -->
+  <circle cx="204" cy="48" r="8.5" fill="#facc15" fill-opacity="0.35" stroke="#eab308" stroke-width="1.8"/>
+  <circle cx="204" cy="48" r="3.6" fill="#2e9e4f" stroke="#ffffff" stroke-width="1.2"/>
+  <rect x="171" y="61" width="66" height="14" rx="3" fill="#ffffff" stroke="#f59e0b" stroke-width="0.9"/>
+  <text x="204" y="70.8" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="7.6" font-weight="600" fill="#92400e" text-anchor="middle">P1 (8.3, 8.0)</text>
+  <!-- Unselected muted dot -->
+  <circle cx="118" cy="118" r="2.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.2"/>
+  <!-- Shift+Click chip -->
+  <rect x="164" y="114" width="70" height="14" rx="3" fill="#fef9c3" stroke="#eab308" stroke-width="0.8"/>
+  <text x="199" y="123.6" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="7.8" font-weight="600" fill="#854d0e" text-anchor="middle">Shift+Click (2)</text>
+  <rect x="70.9" y="142" width="126.2" height="17" rx="4" fill="#fef9c3" stroke="#eab308" stroke-width="0.6"/>
+  <text x="134" y="153.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="600" fill="#854d0e" text-anchor="middle">Drag / Arrows / Del</text>
+</svg>

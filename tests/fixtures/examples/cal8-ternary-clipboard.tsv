@@ -5,7 +5,7 @@ ID	Series	Type	A	B	C	Distance (pt)	TotalDistance (pt)	Area_AUC (pt²)	DeltaX	Del
 3	end	line	60.185	12.876	26.939	58.822			56	18	17.82	0.311
 4	v1	polyline	49.074	15.307	35.619							
 4	v2	polyline	41.667	9.635	48.698	28.844					158.39	2.7643
-4	v3	polyline	29.63	8.623	61.748	31.623	60.467	4662	42	-42		
+4	v3	polyline	29.63	8.623	61.748	31.623	60.467		42	-42		
 5	v1	polyline (closed)	6.481	82.697	10.822	50.478					56.31	0.9828
 5	v2	polyline (closed)	6.481	64.728	28.791	46					66.8	1.1659
 5	v3	polyline (closed)	25.926	62.037	12.037	45.695	142.172	966			56.89	0.9929

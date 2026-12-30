@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "ZotMeasure",
-  "version": "1.8.0",
+  "version": "1.9.11",
   "homepage_url": "https://github.com/acgsci/zot-measure",
   "icons": {
     "48": "icons/ZM48.png",

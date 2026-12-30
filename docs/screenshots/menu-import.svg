@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="167" height="67" viewBox="0 0 214 86" role="img" aria-label="ZotMeasure Import (5) context menu">
+  <defs>
+    <filter id="menuShadow" x="-10%" y="-8%" width="120%" height="122%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <g filter="url(#menuShadow)">
+    <rect x="12" y="8" width="190" height="62" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  </g>
+  <rect x="18" y="14" width="178" height="24" rx="5" fill="#eef1f5" stroke="#dce3ec" stroke-width="0.9"/>
+  <text x="27" y="29.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#1e293b">From <tspan text-decoration="underline">Z</tspan>otero</text>
+  <rect x="173" y="18" width="18" height="16" rx="3.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+  <text x="182" y="29.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#475569" text-anchor="middle">Z</text>
+  <rect x="18" y="40" width="178" height="24" rx="5" fill="#eef1f5" stroke="#dce3ec" stroke-width="0.9"/>
+  <text x="27" y="55.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#1e293b">From <tspan text-decoration="underline">J</tspan>SON File…</text>
+  <rect x="173" y="44" width="18" height="16" rx="3.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+  <text x="182" y="55.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#475569" text-anchor="middle">J</text>
+</svg>

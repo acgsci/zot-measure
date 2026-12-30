@@ -183,8 +183,8 @@ Object.assign(ZotMeasurePlugin, {
     this.openCalibrationPopover(session, {
       title: `${isEdit ? "Edit " : ""}Scale Bar (${plot.label})`,
       fields: [
-        { name: "length", label: "Length", value: prev ? String(prev.knownLength) : "100", placeholder: "e.g. 100" },
-        { name: "unit", label: "Unit", value: prev ? prev.unit : "um", placeholder: "e.g. um, nm, mm" }
+        { name: "length", label: "Length", value: prev ? String(prev.knownLength) : "", placeholder: "Length (e.g. 100)" },
+        { name: "unit", label: "Unit", value: prev ? prev.unit : "", placeholder: "Unit (e.g. um)" }
       ],
       onSubmit: ({ length, unit }) => {
         const knownLength = parseFloat(String(length).trim());
@@ -196,7 +196,10 @@ Object.assign(ZotMeasurePlugin, {
         this.pushHistory(session, isEdit ? "Edit Scale Bar" : "Calibrate Scale");
         plot.calibration.scaleBar = { p1, p2, knownLength, unit: u, unitsPerPt: knownLength / distPt };
         plot.dirty = true;
-        if (!isEdit) session.tool = "line";
+        if (!isEdit) {
+          session.tool = null;
+          this.hideToolCursorBadge?.(session);
+        }
         this.renderPageOverlay(session, plot.pageIndex);
         this.updateHUD(session, `${plot.label} scale: ${knownLength}${u ? " " + u : ""}`);
         return true;
@@ -209,14 +212,14 @@ Object.assign(ZotMeasurePlugin, {
   },
 
   completeAxisCalibration(session, plot, axisKey, p1, p2, { isEdit = false } = {}) {
-    const axisName = axisKey === "xAxis" ? "X-Axis" : axisKey === "y2Axis" ? "Secondary Y2-Axis" : "Y-Axis";
+    const axisName = axisKey === "xAxis" ? "X-Axis" : axisKey === "y2Axis" ? "Y2-Axis" : "Y-Axis";
     const prev = plot.calibration[axisKey];
     this.openCalibrationPopover(session, {
-      title: `${isEdit ? "Edit " : "Calibrate "}${axisName} (${plot.label})`,
+      title: `${isEdit ? "Edit " : ""}${axisName} (${plot.label})`,
       fields: [
-        { name: "v1", label: "Start", value: prev ? String(prev.v1) : "0", placeholder: "e.g. 0" },
-        { name: "v2", label: "End", value: prev ? String(prev.v2) : "10", placeholder: "e.g. 10" },
-        { name: "unit", label: "Unit", value: prev ? prev.unit : "", placeholder: "optional (e.g. s, Hz)" },
+        { name: "v1", label: "Start", value: prev ? String(prev.v1) : "", placeholder: "Start (e.g. 0)" },
+        { name: "v2", label: "End", value: prev ? String(prev.v2) : "", placeholder: "End (e.g. 10)" },
+        { name: "unit", label: "Unit", value: prev ? prev.unit : "", placeholder: "Unit (optional)" },
         {
           name: "mode",
           label: "Scale",
@@ -240,20 +243,24 @@ Object.assign(ZotMeasurePlugin, {
         this.pushHistory(session, `${isEdit ? "Edit " : "Calibrate "}${axisName}`);
         plot.calibration[axisKey] = { p1, p2, v1, v2, unit: u, mode };
         plot.dirty = true;
+        const syncedCount = this.propagateLinkedAxisCalibration(session, plot, axisKey);
         if (!isEdit) {
           if (axisKey === "xAxis" && !plot.calibration.yAxis) {
             session.tool = "calibY";
           } else if (axisKey === "y2Axis") {
             session.activeYAxis = "y2";
-            session.tool = "point";
+            session.tool = null;
+            this.hideToolCursorBadge?.(session);
           } else {
-            session.tool = "line";
+            session.tool = null;
+            this.hideToolCursorBadge?.(session);
           }
         }
-        this.renderPageOverlay(session, plot.pageIndex);
+        if (syncedCount > 0) this.renderAllOverlays(session);
+        else this.renderPageOverlay(session, plot.pageIndex);
         this.updateHUD(
           session,
-          `${plot.label} ${axisName} (${v1}→${v2}${u ? " " + u : ""}${mode !== "linear" ? ", " + mode : ""})`
+          `${plot.label} ${axisName} (${v1}→${v2}${u ? " " + u : ""}${mode !== "linear" ? ", " + mode : ""})${syncedCount > 0 ? ` (+${syncedCount} synced)` : ""}`
         );
         return true;
       },
@@ -270,11 +277,11 @@ Object.assign(ZotMeasurePlugin, {
       ? prev.dstPts.map((p) => `${p[0]},${p[1]}`).join("; ")
       : "0,0; 10,0; 10,10; 0,10";
     this.openCalibrationPopover(session, {
-      title: `${isEdit ? "Edit " : ""}4-Point Perspective Warp (${plot.label})`,
+      title: `${isEdit ? "Edit " : ""}4-Pt Warp (${plot.label})`,
       fields: [
         { name: "pairs", label: "4 Coords", value: defaultPairs, placeholder: "x1,y1; x2,y2; x3,y3; x4,y4" },
-        { name: "xUnit", label: "X Unit", value: prev?.xUnit || "", placeholder: "optional (e.g. s)" },
-        { name: "yUnit", label: "Y Unit", value: prev?.yUnit || "", placeholder: "optional (e.g. mV)" }
+        { name: "xUnit", label: "X unit", value: prev?.xUnit || "", placeholder: "X unit" },
+        { name: "yUnit", label: "Y unit", value: prev?.yUnit || "", placeholder: "Y unit" }
       ],
       onSubmit: ({ pairs: coordPart, xUnit: rawXu, yUnit: rawYu }) => {
         const pairs = String(coordPart || "")
@@ -305,7 +312,10 @@ Object.assign(ZotMeasurePlugin, {
         this.pushHistory(session, isEdit ? "Edit Homography" : "Calibrate Homography");
         plot.calibration.homography = { srcPts, dstPts: pairs, H, xUnit, yUnit };
         plot.dirty = true;
-        if (!isEdit) session.tool = "point";
+        if (!isEdit) {
+          session.tool = null;
+          this.hideToolCursorBadge?.(session);
+        }
         this.renderPageOverlay(session, plot.pageIndex);
         this.updateHUD(session, `${plot.label}: 4-Point Homography ${isEdit ? "updated" : "calibrated"}`);
         return true;
@@ -320,10 +330,10 @@ Object.assign(ZotMeasurePlugin, {
   completePolarCalibration(session, plot, center, refPt, { isEdit = false } = {}) {
     const prev = plot.calibration.polar;
     this.openCalibrationPopover(session, {
-      title: `${isEdit ? "Edit " : ""}Polar Calibration (${plot.label})`,
+      title: `${isEdit ? "Edit " : ""}Polar (${plot.label})`,
       fields: [
-        { name: "rMax", label: "Ref Radius", value: prev ? String(prev.rMax) : "1", placeholder: "e.g. 100" },
-        { name: "unit", label: "Unit", value: prev?.unit || "", placeholder: "optional (e.g. dB)" },
+        { name: "rMax", label: "Ref radius", value: prev ? String(prev.rMax) : "", placeholder: "Ref radius (e.g. 1)" },
+        { name: "unit", label: "Unit", value: prev?.unit || "", placeholder: "Unit (optional)" },
         {
           name: "angleUnit",
           label: "Angle",
@@ -353,7 +363,10 @@ Object.assign(ZotMeasurePlugin, {
           unitsPerPt: rMax / distPt
         };
         plot.dirty = true;
-        if (!isEdit) session.tool = "point";
+        if (!isEdit) {
+          session.tool = null;
+          this.hideToolCursorBadge?.(session);
+        }
         this.renderPageOverlay(session, plot.pageIndex);
         this.updateHUD(session, `${plot.label}: Polar ${isEdit ? "updated" : "calibrated"} (rMax=${rMax})`);
         return true;
@@ -368,10 +381,10 @@ Object.assign(ZotMeasurePlugin, {
   completeTernaryCalibration(session, plot, vertices, { isEdit = false } = {}) {
     const prev = plot.calibration.ternary;
     this.openCalibrationPopover(session, {
-      title: `${isEdit ? "Edit " : ""}Ternary Calibration (${plot.label})`,
+      title: `${isEdit ? "Edit " : ""}Ternary (${plot.label})`,
       fields: [
-        { name: "labels", label: "Labels", value: prev?.labels ? prev.labels.join(", ") : "A, B, C", placeholder: "A, B, C" },
-        { name: "scale", label: "Sum Scale", value: prev ? String(prev.scale || 100) : "100", placeholder: "100" }
+        { name: "labels", label: "Labels", value: prev?.labels ? prev.labels.join(", ") : "", placeholder: "Labels (A, B, C)" },
+        { name: "scale", label: "Sum scale", value: prev ? String(prev.scale || 100) : "", placeholder: "Sum scale (100)" }
       ],
       onSubmit: ({ labels: rawLabels, scale: rawScale }) => {
         const parts = String(rawLabels || "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -381,7 +394,10 @@ Object.assign(ZotMeasurePlugin, {
         this.pushHistory(session, isEdit ? "Edit Ternary Calibration" : "Calibrate Ternary");
         plot.calibration.ternary = { vertices, labels, scale };
         plot.dirty = true;
-        if (!isEdit) session.tool = "point";
+        if (!isEdit) {
+          session.tool = null;
+          this.hideToolCursorBadge?.(session);
+        }
         this.renderPageOverlay(session, plot.pageIndex);
         this.updateHUD(session, `${plot.label}: Ternary (${labels.join("/")}) ${isEdit ? "updated" : "calibrated"}`);
         return true;
@@ -458,7 +474,7 @@ Object.assign(ZotMeasurePlugin, {
     return { rArc, a1, a2, diff };
   },
 
-  computeShoelaceArea(pts) {
+  computeSignedShoelaceArea(pts) {
     if (!Array.isArray(pts) || pts.length < 3) return 0;
     let sum = 0;
     const n = pts.length;
@@ -467,7 +483,224 @@ Object.assign(ZotMeasurePlugin, {
       const [x2, y2] = pts[(i + 1) % n];
       sum += x1 * y2 - x2 * y1;
     }
-    return Math.abs(sum) * 0.5;
+    return sum * 0.5;
+  },
+
+  computeShoelaceArea(pts) {
+    return Math.abs(this.computeSignedShoelaceArea(pts));
+  },
+
+  computeWindingNumber(pt, ring) {
+    if (!pt || !Array.isArray(ring) || ring.length < 3) return 0;
+    const [px, py] = pt;
+    let wn = 0;
+    const n = ring.length;
+    for (let i = 0; i < n; i++) {
+      const [x1, y1] = ring[i];
+      const [x2, y2] = ring[(i + 1) % n];
+      if (y1 <= py) {
+        if (y2 > py && (x2 - x1) * (py - y1) - (px - x1) * (y2 - y1) > 0) {
+          wn++;
+        }
+      } else if (y2 <= py && (x2 - x1) * (py - y1) - (px - x1) * (y2 - y1) < 0) {
+        wn--;
+      }
+    }
+    return wn;
+  },
+
+  findPolygonInteriorPoint(face) {
+    const n = Array.isArray(face) ? face.length : 0;
+    if (n < 3) return [0, 0];
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const pointInOrOnTri = (p, a, b, c) => {
+      const c1 = cross(a, b, p);
+      const c2 = cross(b, c, p);
+      const c3 = cross(c, a, p);
+      return c1 >= -1e-10 && c2 >= -1e-10 && c3 >= -1e-10;
+    };
+    for (let i = 0; i < n; i++) {
+      const a = face[(i - 1 + n) % n];
+      const b = face[i];
+      const c = face[(i + 1) % n];
+      if (cross(a, b, c) <= 1e-10) continue;
+      let empty = true;
+      for (let j = 0; j < n; j++) {
+        if (j === (i - 1 + n) % n || j === i || j === (i + 1) % n) continue;
+        if (pointInOrOnTri(face[j], a, b, c)) {
+          empty = false;
+          break;
+        }
+      }
+      if (empty) {
+        return [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
+      }
+    }
+    return this.getPolygonCentroid(face);
+  },
+
+  decomposeSelfIntersectingPolygon(ring) {
+    if (!Array.isArray(ring) || ring.length < 3) return [];
+    const cleaned = [];
+    for (const p of ring) {
+      if (!Array.isArray(p) || p.length < 2) continue;
+      const x = Number(p[0]);
+      const y = Number(p[1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const prev = cleaned[cleaned.length - 1];
+      if (prev && Math.hypot(x - prev[0], y - prev[1]) <= 1e-7) continue;
+      cleaned.push([x, y]);
+    }
+    while (
+      cleaned.length > 1 &&
+      Math.hypot(
+        cleaned[cleaned.length - 1][0] - cleaned[0][0],
+        cleaned[cleaned.length - 1][1] - cleaned[0][1]
+      ) <= 1e-7
+    ) {
+      cleaned.pop();
+    }
+    const n = cleaned.length;
+    if (n < 3) return [];
+
+    const splits = Array.from({ length: n }, () => []);
+    let hasIntersection = false;
+
+    for (let i = 0; i < n; i++) {
+      const a = cleaned[i];
+      const b = cleaned[(i + 1) % n];
+      const rdx = b[0] - a[0];
+      const rdy = b[1] - a[1];
+      const rLenSq = rdx * rdx + rdy * rdy;
+      if (rLenSq <= 1e-14) continue;
+
+      for (let j = i + 1; j < n; j++) {
+        if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+        const c = cleaned[j];
+        const d = cleaned[(j + 1) % n];
+        const sdx = d[0] - c[0];
+        const sdy = d[1] - c[1];
+        const sLenSq = sdx * sdx + sdy * sdy;
+        if (sLenSq <= 1e-14) continue;
+
+        const denom = rdx * sdy - rdy * sdx;
+        const cmpx = c[0] - a[0];
+        const cmpy = c[1] - a[1];
+        if (Math.abs(denom) > 1e-12) {
+          const t = (cmpx * sdy - cmpy * sdx) / denom;
+          const u = (cmpx * rdy - cmpy * rdx) / denom;
+          if (t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9) {
+            const tc = Math.max(0, Math.min(1, t));
+            const uc = Math.max(0, Math.min(1, u));
+            splits[i].push(tc);
+            splits[j].push(uc);
+            hasIntersection = true;
+          }
+        } else {
+          // Collinear check via perpendicular distance
+          const perpDist = Math.abs(cmpx * rdy - cmpy * rdx) / Math.sqrt(rLenSq);
+          if (perpDist <= 1e-7) {
+            const tc1 = ((c[0] - a[0]) * rdx + (c[1] - a[1]) * rdy) / rLenSq;
+            const tc2 = ((d[0] - a[0]) * rdx + (d[1] - a[1]) * rdy) / rLenSq;
+            const ua1 = ((a[0] - c[0]) * sdx + (a[1] - c[1]) * sdy) / sLenSq;
+            const ua2 = ((b[0] - c[0]) * sdx + (b[1] - c[1]) * sdy) / sLenSq;
+            if (tc1 > 1e-7 && tc1 < 1 - 1e-7) { splits[i].push(tc1); hasIntersection = true; }
+            if (tc2 > 1e-7 && tc2 < 1 - 1e-7) { splits[i].push(tc2); hasIntersection = true; }
+            if (ua1 > 1e-7 && ua1 < 1 - 1e-7) { splits[j].push(ua1); hasIntersection = true; }
+            if (ua2 > 1e-7 && ua2 < 1 - 1e-7) { splits[j].push(ua2); hasIntersection = true; }
+          }
+        }
+      }
+    }
+
+    if (!hasIntersection) return [cleaned];
+
+    const vertices = [];
+    const getVertexId = (x, y) => {
+      for (let k = 0; k < vertices.length; k++) {
+        if (Math.hypot(vertices[k][0] - x, vertices[k][1] - y) <= 1e-5) return k;
+      }
+      vertices.push([x, y]);
+      return vertices.length - 1;
+    };
+
+    const edgeSet = new Set();
+    const edges = [];
+    const addUndirectedEdge = (u, v) => {
+      if (u === v) return;
+      const key = u < v ? `${u}:${v}` : `${v}:${u}`;
+      if (edgeSet.has(key)) return;
+      edgeSet.add(key);
+      edges.push([u, v]);
+    };
+
+    for (let i = 0; i < n; i++) {
+      const a = cleaned[i];
+      const b = cleaned[(i + 1) % n];
+      const rawTs = [0, ...splits[i], 1].sort((p, q) => p - q);
+      const ts = [];
+      for (const t of rawTs) {
+        if (!ts.length || t - ts[ts.length - 1] > 1e-7) ts.push(t);
+      }
+      if (ts[ts.length - 1] !== 1) ts[ts.length - 1] = 1;
+      for (let s = 0; s < ts.length - 1; s++) {
+        const t0 = ts[s];
+        const t1 = ts[s + 1];
+        const u = getVertexId(a[0] + t0 * (b[0] - a[0]), a[1] + t0 * (b[1] - a[1]));
+        const v = getVertexId(a[0] + t1 * (b[0] - a[0]), a[1] + t1 * (b[1] - a[1]));
+        addUndirectedEdge(u, v);
+      }
+    }
+
+    const halfEdges = [];
+    const outEdges = Array.from({ length: vertices.length }, () => []);
+    for (const [u, v] of edges) {
+      const pu = vertices[u];
+      const pv = vertices[v];
+      const i0 = halfEdges.length;
+      const i1 = i0 + 1;
+      halfEdges.push({ u, v, twin: i1, angle: Math.atan2(pv[1] - pu[1], pv[0] - pu[0]) });
+      halfEdges.push({ u: v, v: u, twin: i0, angle: Math.atan2(pu[1] - pv[1], pu[0] - pv[0]) });
+      outEdges[u].push(i0);
+      outEdges[v].push(i1);
+    }
+    for (const list of outEdges) {
+      list.sort((a, b) => halfEdges[a].angle - halfEdges[b].angle);
+    }
+
+    const visited = new Uint8Array(halfEdges.length);
+    const keptFaces = [];
+    for (let startIdx = 0; startIdx < halfEdges.length; startIdx++) {
+      if (visited[startIdx]) continue;
+      const facePts = [];
+      let cur = startIdx;
+      let closed = false;
+      for (let step = 0; step < halfEdges.length; step++) {
+        if (visited[cur]) break;
+        visited[cur] = 1;
+        const e = halfEdges[cur];
+        facePts.push(vertices[e.u]);
+        const list = outEdges[e.v];
+        const deg = list.length;
+        if (!deg) break;
+        const pos = list.indexOf(e.twin);
+        if (pos === -1) break;
+        const nextIdx = list[(pos - 1 + deg) % deg];
+        if (nextIdx === startIdx) {
+          closed = true;
+          break;
+        }
+        cur = nextIdx;
+      }
+      if (!closed || facePts.length < 3) continue;
+      if (this.computeSignedShoelaceArea(facePts) <= 1e-9) continue;
+      const interior = this.findPolygonInteriorPoint(facePts);
+      if (this.computeWindingNumber(interior, cleaned) !== 0) {
+        keptFaces.push(facePts);
+      }
+    }
+
+    return keptFaces.length ? keptFaces : [cleaned];
   },
 
   getPolygonCentroid(pts) {
@@ -516,7 +749,8 @@ Object.assign(ZotMeasurePlugin, {
     }
     if (ring.length < 3) return { areaVal: 0, areaUnit: "pt²", areaStr: "0 pt²" };
 
-    const areaPt2 = this.computeShoelaceArea(ring);
+    const faces = this.decomposeSelfIntersectingPolygon(ring);
+    const areaPt2 = faces.reduce((acc, f) => acc + this.computeShoelaceArea(f), 0);
     let areaVal = areaPt2;
     let areaUnit = "pt²";
     const yAx = yAxisPref === "y2" && cal?.y2Axis ? cal.y2Axis : cal?.yAxis;
@@ -526,24 +760,27 @@ Object.assign(ZotMeasurePlugin, {
         Boolean(cal.homography?.H) ||
         cal.xAxis?.mode === "log" || cal.xAxis?.mode === "ln" ||
         yAx?.mode === "log" || yAx?.mode === "ln";
-      const calPts = [];
-      if (needsSubdiv) {
-        const steps = 16;
-        for (let i = 0; i < ring.length; i++) {
-          const p1 = ring[i], p2 = ring[(i + 1) % ring.length];
-          for (let s = 0; s < steps; s++) {
-            const f = s / steps;
-            const m = this.mapPointToPlotXY([p1[0] + f * (p2[0] - p1[0]), p1[1] + f * (p2[1] - p1[1])], cal, yAxisPref);
+      areaVal = 0;
+      for (const face of faces) {
+        const calPts = [];
+        if (needsSubdiv) {
+          const steps = 16;
+          for (let i = 0; i < face.length; i++) {
+            const p1 = face[i], p2 = face[(i + 1) % face.length];
+            for (let s = 0; s < steps; s++) {
+              const f = s / steps;
+              const m = this.mapPointToPlotXY([p1[0] + f * (p2[0] - p1[0]), p1[1] + f * (p2[1] - p1[1])], cal, yAxisPref);
+              calPts.push([m.x, m.y]);
+            }
+          }
+        } else {
+          for (const p of face) {
+            const m = this.mapPointToPlotXY(p, cal, yAxisPref);
             calPts.push([m.x, m.y]);
           }
         }
-      } else {
-        for (const p of ring) {
-          const m = this.mapPointToPlotXY(p, cal, yAxisPref);
-          calPts.push([m.x, m.y]);
-        }
+        areaVal += this.computeShoelaceArea(calPts);
       }
-      areaVal = this.computeShoelaceArea(calPts);
       const sample = this.mapPointToPlotXY(ring[0], cal, yAxisPref);
       const ux = (sample.xUnit || "").trim();
       const uy = (sample.yUnit || "").trim();
@@ -900,20 +1137,264 @@ Object.assign(ZotMeasurePlugin, {
     return auc;
   },
 
+  integrateCurveOverBaseline(curveXY, baseXY, { polar = false } = {}) {
+    if (!Array.isArray(curveXY) || curveXY.length < 2 || !Array.isArray(baseXY) || baseXY.length < 2) {
+      return null;
+    }
+    const rawBase = baseXY
+      .filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))
+      .slice()
+      .sort((a, b) => a.x - b.x);
+    if (rawBase.length < 2) return null;
+
+    const base = [];
+    for (const p of rawBase) {
+      const prev = base[base.length - 1];
+      if (prev && Math.abs(p.x - prev.x) <= 1e-12) {
+        prev.y = p.y;
+      } else {
+        base.push({ x: p.x, y: p.y });
+      }
+    }
+    if (base.length < 2) return null;
+    const bMin = base[0].x;
+    const bMax = base[base.length - 1].x;
+    if (bMax - bMin <= 1e-12) return null;
+
+    const evalBaseY = (x) => {
+      if (x <= bMin) return base[0].y;
+      if (x >= bMax) return base[base.length - 1].y;
+      for (let i = 1; i < base.length; i++) {
+        const b0 = base[i - 1];
+        const b1 = base[i];
+        if (x <= b1.x) {
+          const span = b1.x - b0.x;
+          if (span <= 1e-12) return b1.y;
+          const t = (x - b0.x) / span;
+          return b0.y + t * (b1.y - b0.y);
+        }
+      }
+      return base[base.length - 1].y;
+    };
+
+    let curve = curveXY.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+    if (curve.length < 2) return null;
+    let allNonInc = true;
+    let hasStrictDec = false;
+    for (let i = 1; i < curve.length; i++) {
+      if (curve[i].x > curve[i - 1].x + 1e-12) {
+        allNonInc = false;
+        break;
+      }
+      if (curve[i].x < curve[i - 1].x - 1e-12) hasStrictDec = true;
+    }
+    if (allNonInc && hasStrictDec) curve = curve.slice().reverse();
+
+    let auc = 0;
+    let hasOverlap = false;
+    for (let i = 1; i < curve.length; i++) {
+      const p1 = curve[i - 1];
+      const p2 = curve[i];
+      const segMin = Math.min(p1.x, p2.x);
+      const segMax = Math.max(p1.x, p2.x);
+      if (segMax <= bMin + 1e-12 || segMin >= bMax - 1e-12 || segMax - segMin <= 1e-12) continue;
+
+      const forward = p2.x >= p1.x;
+      const dxFull = p2.x - p1.x;
+      const clipAt = (x) => ({ x, y: p1.y + ((x - p1.x) / dxFull) * (p2.y - p1.y) });
+      const lo = Math.max(segMin, bMin);
+      const hi = Math.min(segMax, bMax);
+      if (hi - lo <= 1e-12) continue;
+
+      const xa = forward ? lo : hi;
+      const xb = forward ? hi : lo;
+      const ya = clipAt(xa).y;
+      const yb = clipAt(xb).y;
+
+      const knots = [xa];
+      for (const bp of base) {
+        if (bp.x > lo + 1e-12 && bp.x < hi - 1e-12) knots.push(bp.x);
+      }
+      knots.push(xb);
+      knots.sort((a, b) => (forward ? a - b : b - a));
+
+      const yAt = (x) => ya + ((x - xa) / (xb - xa)) * (yb - ya);
+      for (let k = 1; k < knots.length; k++) {
+        const u0 = knots[k - 1];
+        const u1 = knots[k];
+        if (Math.abs(u1 - u0) <= 1e-12) continue;
+        const v0 = yAt(u0);
+        const v1 = yAt(u1);
+        const b0 = evalBaseY(u0);
+        const b1 = evalBaseY(u1);
+        if (polar) {
+          auc += (u1 - u0) * (((v0 * v0 - b0 * b0) + (v1 * v1 - b1 * b1)) / 4);
+        } else {
+          auc += (u1 - u0) * (((v0 - b0) + (v1 - b1)) / 2);
+        }
+        hasOverlap = true;
+      }
+    }
+    return hasOverlap ? auc : null;
+  },
+
   computeCurveAUC(points, cal, config, yAxisPref = "y1") {
-    if (!Array.isArray(points) || points.length < 2) return null;
-    const baseline = Number.isFinite(config.aucBaseline) ? config.aucBaseline : 0;
-    const mapped = points.map((p) => this.mapPointToPlotXY(p, cal, yAxisPref));
-    if (mapped.some((m) => !Number.isFinite(m.x) || !Number.isFinite(m.y))) return null;
-    const auc = this.computeTrapezoidalAUC(mapped, baseline);
-    const xU = mapped[0].xUnit || "";
-    const yU = mapped[0].yUnit || "";
-    const aucUnit = xU && yU ? (xU === yU ? `${xU}²` : `${xU}·${yU}`) : xU || yU || "pt²";
+    const basePts = cal?.baseline?.points;
+    if (!Array.isArray(points) || points.length < 2 || !Array.isArray(basePts) || basePts.length < 2) {
+      return null;
+    }
+    if (cal?.ternary) return null;
+
+    const subdivide = (pts, steps = 16) => {
+      const out = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        for (let s = 0; s < steps; s++) {
+          const f = s / steps;
+          out.push([p1[0] + f * (p2[0] - p1[0]), p1[1] + f * (p2[1] - p1[1])]);
+        }
+      }
+      out.push(pts[pts.length - 1]);
+      return out;
+    };
+
+    const yAx = yAxisPref === "y2" && cal?.y2Axis ? cal.y2Axis : cal?.yAxis;
+    let auc = null;
+    let aucUnit = "";
+
+    if (cal?.polar?.center && Number.isFinite(cal.polar.unitsPerPt) && cal.polar.unitsPerPt > 0) {
+      const mapPolar = (pts) => {
+        const sub = subdivide(pts, 16);
+        const ref = cal.polar.refAngle || 0;
+        const tau = Math.PI * 2;
+        const out = [];
+        let prevTheta = null;
+        for (const p of sub) {
+          const dx = p[0] - cal.polar.center[0];
+          const dy = p[1] - cal.polar.center[1];
+          const r = Math.hypot(dx, dy) * cal.polar.unitsPerPt;
+          let theta = (((Math.atan2(dy, dx) - ref) % tau) + tau) % tau;
+          if (prevTheta !== null) {
+            while (theta - prevTheta > Math.PI) theta -= tau;
+            while (theta - prevTheta < -Math.PI) theta += tau;
+          }
+          prevTheta = theta;
+          out.push({ x: theta, y: r });
+        }
+        return out;
+      };
+      const curvePol = mapPolar(points);
+      const basePol = mapPolar(basePts);
+      const tau = Math.PI * 2;
+      const shift = Math.round((curvePol[0].x - basePol[0].x) / tau) * tau;
+      for (const bp of basePol) bp.x += shift;
+      auc = this.integrateCurveOverBaseline(curvePol, basePol, { polar: true });
+      const u = (cal.polar.unit || "").trim();
+      aucUnit = u ? `${u}²` : "pt²";
+    } else if (cal?.homography?.H || (cal?.xAxis && yAx)) {
+      const needsSubdiv =
+        Boolean(cal.homography?.H) ||
+        cal.xAxis?.mode === "log" || cal.xAxis?.mode === "ln" ||
+        yAx?.mode === "log" || yAx?.mode === "ln";
+      const mapPolyline = (pts) =>
+        (needsSubdiv ? subdivide(pts, 16) : pts).map((p) => this.mapPointToPlotXY(p, cal, yAxisPref));
+      const curveXY = mapPolyline(points);
+      const baseXY = mapPolyline(basePts);
+      if (
+        curveXY.some((m) => !Number.isFinite(m.x) || !Number.isFinite(m.y)) ||
+        baseXY.some((m) => !Number.isFinite(m.x) || !Number.isFinite(m.y))
+      ) {
+        return null;
+      }
+      auc = this.integrateCurveOverBaseline(curveXY, baseXY);
+      const xU = curveXY[0].xUnit || "";
+      const yU = curveXY[0].yUnit || "";
+      aucUnit = xU && yU ? (xU === yU ? `${xU}²` : `${xU}·${yU}`) : xU || yU || "pt²";
+    } else if (cal?.scaleBar && Number.isFinite(cal.scaleBar.unitsPerPt) && cal.scaleBar.unitsPerPt > 0) {
+      const k = cal.scaleBar.unitsPerPt;
+      const curveXY = points.map((p) => ({ x: p[0] * k, y: p[1] * k }));
+      const baseXY = basePts.map((p) => ({ x: p[0] * k, y: p[1] * k }));
+      auc = this.integrateCurveOverBaseline(curveXY, baseXY);
+      const u = (cal.scaleBar.unit || "").trim();
+      aucUnit = u ? `${u}²` : "pt²";
+    } else {
+      return null;
+    }
+
+    if (auc === null || !Number.isFinite(auc)) return null;
     return {
       aucVal: auc,
       aucUnit,
       aucStr: `${this.fmtNum(auc, config.decimalPlaces)} ${aucUnit}`.trim()
     };
+  },
+
+  computeSeriesFWHM(sortedCoords, cal) {
+    if (!Array.isArray(sortedCoords) || sortedCoords.length < 3) return NaN;
+    const n = sortedCoords.length;
+    let baseEval = null;
+    if (cal?.baseline?.points?.length >= 2 && !cal.ternary && !cal.polar) {
+      const bMapped = cal.baseline.points
+        .map((bp) => this.mapPointToPlotXY(bp, cal, "y1"))
+        .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+        .sort((a, b) => a.x - b.x);
+      if (bMapped.length >= 2) {
+        baseEval = (x) => {
+          if (x <= bMapped[0].x) return bMapped[0].y;
+          if (x >= bMapped[bMapped.length - 1].x) return bMapped[bMapped.length - 1].y;
+          for (let i = 1; i < bMapped.length; i++) {
+            const b0 = bMapped[i - 1];
+            const b1 = bMapped[i];
+            if (x <= b1.x) {
+              const span = b1.x - b0.x;
+              return span <= 1e-12 ? b1.y : b0.y + ((x - b0.x) / span) * (b1.y - b0.y);
+            }
+          }
+          return bMapped[bMapped.length - 1].y;
+        };
+      }
+    }
+    let heights;
+    if (baseEval) {
+      heights = sortedCoords.map((c) => c.y - baseEval(c.x));
+    } else {
+      let minY = Infinity;
+      for (const c of sortedCoords) {
+        if (c.y < minY) minY = c.y;
+      }
+      heights = sortedCoords.map((c) => c.y - minY);
+    }
+
+    let peakIdx = 0;
+    for (let i = 1; i < n; i++) {
+      if (heights[i] > heights[peakIdx]) peakIdx = i;
+    }
+    const peakH = heights[peakIdx];
+    if (peakIdx <= 0 || peakIdx >= n - 1 || !Number.isFinite(peakH) || peakH <= 1e-12) {
+      return NaN;
+    }
+    const halfH = peakH * 0.5;
+
+    let xL = null;
+    for (let i = peakIdx - 1; i >= 0; i--) {
+      if (heights[i] <= halfH) {
+        const dh = heights[i + 1] - heights[i];
+        const f = Math.abs(dh) > 1e-12 ? (halfH - heights[i]) / dh : 0;
+        xL = sortedCoords[i].x + f * (sortedCoords[i + 1].x - sortedCoords[i].x);
+        break;
+      }
+    }
+    let xR = null;
+    for (let j = peakIdx + 1; j < n; j++) {
+      if (heights[j] <= halfH) {
+        const dh = heights[j - 1] - heights[j];
+        const f = Math.abs(dh) > 1e-12 ? (heights[j - 1] - halfH) / dh : 0;
+        xR = sortedCoords[j - 1].x + f * (sortedCoords[j].x - sortedCoords[j - 1].x);
+        break;
+      }
+    }
+    return xL !== null && xR !== null && xR > xL ? xR - xL : NaN;
   },
 
   computeSeriesStats(plot, seriesId, config) {
@@ -926,14 +1407,19 @@ Object.assign(ZotMeasurePlugin, {
       (m) => m.type === "point" && (Number(m.seriesId) || defaultSid) === sid
     );
     if (pts.length < 2) return null;
-    const coords = pts.map((m) => {
-      const yPref = m.yAxis === "y2" && plot.calibration?.y2Axis ? "y2" : "y1";
-      return this.mapPointToPlotXY(m.points[0], plot.calibration, yPref);
-    }).filter((c) => Number.isFinite(c.x) && Number.isFinite(c.y));
-    const n = coords.length;
+    const mappedRows = pts
+      .map((m) => {
+        const yPref = m.yAxis === "y2" && plot.calibration?.y2Axis ? "y2" : "y1";
+        const c = this.mapPointToPlotXY(m.points[0], plot.calibration, yPref);
+        return { ...c, pdf: m.points[0] };
+      })
+      .filter((c) => Number.isFinite(c.x) && Number.isFinite(c.y));
+    const n = mappedRows.length;
     if (n < 2) return null;
+    const xUnit = String(mappedRows[0].xUnit || "").trim();
+    const yUnit = String(mappedRows[0].yUnit || "").trim();
     let sumX = 0, sumY = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const c of coords) {
+    for (const c of mappedRows) {
       sumX += c.x; sumY += c.y;
       if (c.x < minX) minX = c.x;
       if (c.x > maxX) maxX = c.x;
@@ -942,8 +1428,15 @@ Object.assign(ZotMeasurePlugin, {
     }
     const meanX = sumX / n;
     const meanY = sumY / n;
+    const medianOf = (arr) => {
+      const sorted = arr.slice().sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    };
+    const medianX = medianOf(mappedRows.map((c) => c.x));
+    const medianY = medianOf(mappedRows.map((c) => c.y));
     let sxx = 0, syy = 0, sxy = 0;
-    for (const c of coords) {
+    for (const c of mappedRows) {
       const dx = c.x - meanX;
       const dy = c.y - meanY;
       sxx += dx * dx;
@@ -953,12 +1446,64 @@ Object.assign(ZotMeasurePlugin, {
     const slope = sxx > 1e-12 ? sxy / sxx : 0;
     const intercept = meanY - slope * meanX;
     const r2 = sxx > 1e-12 && syy > 1e-12 ? (sxy * sxy) / (sxx * syy) : NaN;
-    const sorted = coords.slice().sort((a, b) => a.x - b.x);
-    const baseline = Number.isFinite(config.aucBaseline) ? config.aucBaseline : 0;
-    const auc = this.computeTrapezoidalAUC(sorted, baseline);
+
+    const cal = plot.calibration;
+    let avgDist = NaN;
+    let avgDistUnit = "";
+    const hasXYCal = Boolean(cal?.xAxis || cal?.yAxis || cal?.homography?.H);
+    if (cal?.scaleBar?.unitsPerPt > 0 && !hasXYCal) {
+      let dSum = 0;
+      for (let i = 1; i < n; i++) {
+        dSum += Math.hypot(
+          mappedRows[i].pdf[0] - mappedRows[i - 1].pdf[0],
+          mappedRows[i].pdf[1] - mappedRows[i - 1].pdf[1]
+        );
+      }
+      avgDist = (dSum / (n - 1)) * cal.scaleBar.unitsPerPt;
+      avgDistUnit = String(cal.scaleBar.unit || "").trim();
+    } else if (xUnit.toLowerCase() === yUnit.toLowerCase()) {
+      let dSum = 0;
+      for (let i = 1; i < n; i++) {
+        dSum += Math.hypot(
+          mappedRows[i].x - mappedRows[i - 1].x,
+          mappedRows[i].y - mappedRows[i - 1].y
+        );
+      }
+      avgDist = dSum / (n - 1);
+      avgDistUnit = xUnit;
+    }
+
+    const sortedRows = mappedRows.slice().sort((a, b) => a.x - b.x);
+    const dxs = [];
+    for (let i = 1; i < sortedRows.length; i++) dxs.push(sortedRows[i].x - sortedRows[i - 1].x);
+    const meanDx = dxs.reduce((a, b) => a + b, 0) / dxs.length;
+    const sdDx = dxs.length >= 2
+      ? Math.sqrt(dxs.reduce((a, d) => a + (d - meanDx) * (d - meanDx), 0) / (dxs.length - 1))
+      : 0;
+    const xuLower = xUnit.toLowerCase();
+    const isiRateHz = meanDx > 0
+      ? xuLower === "s" ? 1 / meanDx
+        : xuLower === "ms" ? 1000 / meanDx
+          : (xuLower === "us" || xuLower === "μs" || xuLower === "µs") ? 1e6 / meanDx
+            : NaN
+      : NaN;
+
+    const fwhm = n >= 3 ? this.computeSeriesFWHM(sortedRows, cal) : NaN;
+
+    let auc = NaN;
+    let aucUnit = "";
+    if (cal?.baseline?.points?.length >= 2) {
+      const sortedPdfPts = sortedRows.map((r) => r.pdf);
+      const aucInfo = this.computeCurveAUC(sortedPdfPts, cal, config, "y1");
+      if (aucInfo && Number.isFinite(aucInfo.aucVal)) {
+        auc = aucInfo.aucVal;
+        aucUnit = aucInfo.aucUnit || "";
+      }
+    }
     return {
       seriesName: series?.name || `Series ${sid}`,
-      n, minX, maxX, minY, maxY, meanX, meanY, slope, intercept, r2, auc
+      n, minX, maxX, minY, maxY, meanX, meanY, medianX, medianY, slope, intercept, r2, auc, aucUnit,
+      xUnit, yUnit, avgDist, avgDistUnit, meanDx, sdDx, isiRateHz, fwhm
     };
   },
 
@@ -994,6 +1539,9 @@ Object.assign(ZotMeasurePlugin, {
       parts.push(
         `Scale:${cal.scaleBar.knownLength}${cal.scaleBar.unit ? " " + cal.scaleBar.unit : ""}`
       );
+    }
+    if (cal.baseline?.points?.length >= 2) {
+      parts.push("Base");
     }
     return parts.length ? parts.join(" | ") : "Uncalibrated (pt)";
   },
@@ -1072,6 +1620,9 @@ Object.assign(ZotMeasurePlugin, {
     }
     if (d.tool === "calibTernary") {
       return `Ternary: click vertex ${["A", "B", "C"][d.points.length] || "?"} (${d.points.length + 1}/3)`;
+    }
+    if (d.tool === "calibBaseline") {
+      return `Baseline: ${d.points.length} pt(s) — Enter or dbl-click to finish (min 2 pts)`;
     }
     if (d.tool === "line") {
       return this.computeSegmentStats(d.points[0], d.hoverPt, cal, config, session.activeYAxis).shortLabel;
@@ -1332,5 +1883,101 @@ Object.assign(ZotMeasurePlugin, {
       }
     }
     return results;
+  },
+
+  projectAxisGeometryToPlot(srcObj, srcPlot, dstPlot, srcAxis, dstAxis) {
+    if (!Array.isArray(srcPlot?.rectPdf) || !Array.isArray(dstPlot?.rectPdf) ||
+        srcPlot.rectPdf.length < 4 || dstPlot.rectPdf.length < 4) {
+      return [srcObj.p1.slice(), srcObj.p2.slice()];
+    }
+    const [sx1, sy1, sx2, sy2] = srcPlot.rectPdf;
+    const [dx1, dy1, dx2, dy2] = dstPlot.rectPdf;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const sw = Math.max(1e-6, sx2 - sx1);
+    const sh = Math.max(1e-6, sy2 - sy1);
+    const dw = Math.max(1e-6, dx2 - dx1);
+    const dh = Math.max(1e-6, dy2 - dy1);
+
+    if (srcAxis === dstAxis) {
+      if (srcAxis === "x") {
+        const offY = dy1 - sy1;
+        return [
+          [srcObj.p1[0], clamp(srcObj.p1[1] + offY, dy1, dy2)],
+          [srcObj.p2[0], clamp(srcObj.p2[1] + offY, dy1, dy2)]
+        ];
+      }
+      const offX = dx1 - sx1;
+      return [
+        [clamp(srcObj.p1[0] + offX, dx1, dx2), srcObj.p1[1]],
+        [clamp(srcObj.p2[0] + offX, dx1, dx2), srcObj.p2[1]]
+      ];
+    }
+
+    // Cross-axis ("x" -> "y" or "y" -> "x"): map normalized 1D span onto destination axis edge
+    const norm = (pt) => (srcAxis === "x" ? (pt[0] - sx1) / sw : (pt[1] - sy1) / sh);
+    const n1 = norm(srcObj.p1);
+    const n2 = norm(srcObj.p2);
+    if (dstAxis === "y") {
+      return [
+        [Number(dx1.toFixed(2)), Number((dy1 + n1 * dh).toFixed(2))],
+        [Number(dx1.toFixed(2)), Number((dy1 + n2 * dh).toFixed(2))]
+      ];
+    }
+    return [
+      [Number((dx1 + n1 * dw).toFixed(2)), Number(dy1.toFixed(2))],
+      [Number((dx1 + n2 * dw).toFixed(2)), Number(dy1.toFixed(2))]
+    ];
+  },
+
+  propagateLinkedAxisCalibration(session, sourcePlot, axisKey) {
+    if (!session?.syncSampleActive || !sourcePlot?.axisLinks) return 0;
+    const srcAxis = axisKey === "xAxis" ? "x" : axisKey === "yAxis" ? "y" : null;
+    if (!srcAxis) return 0;
+    const srcLink = sourcePlot.axisLinks[srcAxis];
+    const srcObj = sourcePlot.calibration?.[axisKey];
+    if (!srcLink?.groupId || !srcObj?.p1 || !srcObj?.p2) return 0;
+    const g1 = this.invertAxisLinkTransform(srcObj.v1, srcLink.transform);
+    const g2 = this.invertAxisLinkTransform(srcObj.v2, srcLink.transform);
+    if (!Number.isFinite(g1) || !Number.isFinite(g2) || g1 === g2) return 0;
+    const mode = srcObj.mode === "log" || srcObj.mode === "ln" ? srcObj.mode : "linear";
+
+    let count = 0;
+    for (const dstPlot of session.plots || []) {
+      if (!dstPlot || dstPlot.id === sourcePlot.id || !dstPlot.axisLinks) continue;
+      for (const dstAxis of ["x", "y"]) {
+        const dstLink = dstPlot.axisLinks[dstAxis];
+        if (dstLink?.groupId !== srcLink.groupId) continue;
+        const dv1 = this.applyAxisLinkTransform(g1, dstLink.transform);
+        const dv2 = this.applyAxisLinkTransform(g2, dstLink.transform);
+        if (!Number.isFinite(dv1) || !Number.isFinite(dv2) || dv1 === dv2) continue;
+        const dstCalKey = dstAxis === "x" ? "xAxis" : "yAxis";
+        if (!dstPlot.calibration) dstPlot.calibration = {};
+        const dstObj = dstPlot.calibration[dstCalKey];
+        const keepDstUnit = Boolean(
+          dstLink.transform && dstLink.transform.type !== "identity" && dstObj?.unit
+        );
+        const unit = keepDstUnit ? dstObj.unit : (srcObj.unit || "");
+
+        // Only propagate where geometry is exact (stacked / offset); leave "data" ("Use Own Calibration") peers independent.
+        if (dstLink.mode === "stacked" || (srcLink.mode === "stacked" && dstAxis === srcAxis)) {
+          const [p1, p2] = this.projectAxisGeometryToPlot(srcObj, sourcePlot, dstPlot, srcAxis, dstAxis);
+          dstPlot.calibration[dstCalKey] = { p1, p2, v1: dv1, v2: dv2, unit, mode };
+          dstPlot.dirty = true;
+          count++;
+        } else if (dstLink.mode === "offset" && dstObj?.p1) {
+          const nextAx = this.buildOffsetAxisFromSource(
+            { ...srcObj, v1: dv1, v2: dv2, unit, mode },
+            dstObj.p1,
+            dstObj.v1
+          );
+          if (nextAx) {
+            dstPlot.calibration[dstCalKey] = nextAx;
+            dstPlot.dirty = true;
+            count++;
+          }
+        }
+      }
+    }
+    return count;
   }
 });

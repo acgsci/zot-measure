@@ -6,6 +6,8 @@ Object.assign(ZotMeasurePlugin, {
     if (!session) return;
     if (session.cursorMenuMode) this.closeCursorMenu(session);
     this.closeHudPopover(session);
+    this.closeCalibrationPopover?.(session);
+    this.hideSeriesStatsCard?.(session);
   },
 
   selectTool(session, key) {
@@ -29,7 +31,7 @@ Object.assign(ZotMeasurePlugin, {
     if (session.tool === key) {
       session.tool = null;
       session.draft = null;
-      session.selectedTarget = null;
+      this.clearSelection?.(session);
       this.hideToolCursorBadge?.(session);
       this.renderAllOverlays(session);
       this.updateHUD(session, `${TOOL_LABELS[key] || key} deselected`);
@@ -39,27 +41,36 @@ Object.assign(ZotMeasurePlugin, {
     session.draft = null;
     if (key === "area") {
       session.activePlotId = null;
-      session.selectedTarget = null;
+      this.clearSelection?.(session);
     } else if (key !== "select") {
-      session.selectedTarget = null;
+      this.clearSelection?.(session);
     }
     this.renderAllOverlays(session);
     this.updateHUD(session);
+    if (
+      session.toolCursorEl &&
+      session.toolCursorEl.style.display !== "none" &&
+      Number.isFinite(session._lastClientX) &&
+      Number.isFinite(session._lastClientY)
+    ) {
+      this.updateToolCursorBadge?.(session, session._lastClientX, session._lastClientY);
+    }
   },
 
   cycleActivePlot(session, delta = 1) {
-    if (!session?.plots?.length) {
+    const ordered = this.getSortedPlots ? this.getSortedPlots(session) : session?.plots || [];
+    if (!ordered.length) {
       this.showToast("No plots yet — draw a Plot Area (1).", 2200);
       return;
     }
-    const n = session.plots.length;
-    const curIdx = session.plots.findIndex((p) => p.id === session.activePlotId);
-    const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + n) % n;
-    const next = session.plots[nextIdx];
+    const n = ordered.length;
+    const curIdx = ordered.findIndex((p) => p.id === session.activePlotId);
+    const nextIdx = curIdx < 0 ? (delta < 0 ? n - 1 : 0) : (curIdx + delta + n) % n;
+    const next = ordered[nextIdx];
     session.activePlotId = next.id;
     session.draft = null;
     if (session.tool === "area") {
-      session.tool = this.hasAnyCalibration(next.calibration) ? "line" : null;
+      session.tool = this.hasAnyCalibration(next.calibration) ? "select" : null;
     }
     this.renderAllOverlays(session);
     this.updateHUD(session, `Plot ${nextIdx + 1}/${n}: ${next.label}`);
@@ -87,8 +98,8 @@ Object.assign(ZotMeasurePlugin, {
     this.updateHUD(session, `Series ${nextIdx + 1}/${n}: ${next.name}`);
   },
 
-  cycleDisplayMode(reader) {
-    const session = this.sessions.get(reader);
+  cycleDisplayMode(readerOrSession) {
+    const session = readerOrSession?.overlays ? readerOrSession : this.sessions.get(readerOrSession);
     if (!session) return;
     const order = ["smart", "all", "marks", "off"];
     const idx = order.indexOf(session.displayMode || "smart");
@@ -107,8 +118,40 @@ Object.assign(ZotMeasurePlugin, {
     const session = this.sessions.get(reader);
     if (!session) return;
     session.axisGuidesActive = !session.axisGuidesActive;
+    if (
+      session.axisGuidesActive &&
+      session.hoverPt == null &&
+      Number.isFinite(session._lastClientX) &&
+      Number.isFinite(session._lastClientY)
+    ) {
+      const pane = this.getActiveViewPane?.(session) || session;
+      const pageEl = this.findPageElAtClientPoint?.(
+        pane?.viewerDoc,
+        null,
+        session._lastClientX,
+        session._lastClientY
+      );
+      if (pageEl) {
+        const idx = parseInt(pageEl.getAttribute("data-page-number"), 10) - 1;
+        if (Number.isFinite(idx) && idx >= 0) {
+          session.hoverPageIndex = idx;
+          session.hoverPt = this.clientToPdfPoint(
+            session,
+            idx,
+            pageEl,
+            session._lastClientX,
+            session._lastClientY,
+            null,
+            null,
+            pane
+          );
+        }
+      }
+    }
     if (session.hoverPageIndex != null) {
       this.renderPageOverlay(session, session.hoverPageIndex, { draftOnly: true });
+    } else {
+      this.renderAllOverlays(session);
     }
     this.updateHUD(session, `Axis projection crosshairs: ${session.axisGuidesActive ? "ON" : "OFF"}`);
   },
@@ -116,13 +159,17 @@ Object.assign(ZotMeasurePlugin, {
   toggleLoupe(reader) {
     const session = this.sessions.get(reader);
     if (!session) return;
-    session.loupeActive = !session.loupeActive;
+    const cur = session.loupeMode || (session.loupeActive ? "pdf" : "off");
+    const next = cur === "off" ? "pdf" : cur === "pdf" ? "drawings" : "off";
+    session.loupeMode = next;
+    session.loupeActive = next !== "off";
     if (session.loupeActive) {
       this.showLoupeAtLastCursor?.(session);
     } else {
       this.hideLoupe(session);
     }
-    this.updateHUD(session, `Magnifier Loupe: ${session.loupeActive ? "ON" : "OFF"}`);
+    const labels = { off: "OFF", pdf: "ON (PDF)", drawings: "ON (+ Drawings)" };
+    this.updateHUD(session, `Magnifier Loupe: ${labels[next]}`);
   },
 
   toggleCurveSnap(reader) {
@@ -241,11 +288,11 @@ Object.assign(ZotMeasurePlugin, {
     this.updateHUD(session, `Deleted series "${name}"`);
   },
 
-  pushHistory(session, label = "Action") {
+  pushHistory(session, label = "Action", meta = null) {
     if (!session) return;
     try {
       const snap = this.cloneSessionSnapshot(session);
-      session.undoStack.push({ label, snap });
+      session.undoStack.push(meta ? { label, snap, meta } : { label, snap });
       if (session.undoStack.length > 50) session.undoStack.shift();
       session.redoStack = [];
     } catch (_) {
@@ -256,20 +303,36 @@ Object.assign(ZotMeasurePlugin, {
   stepHistory(session, fromStack, toStack, verb) {
     const curSnap = this.cloneSessionSnapshot(session);
     const entry = fromStack.pop();
-    toStack.push({ label: entry.label, snap: curSnap });
+    toStack.push(entry.meta ? { label: entry.label, snap: curSnap, meta: entry.meta } : { label: entry.label, snap: curSnap });
     const restored = this.deepClone(entry.snap);
-    if (verb === "Undid" && (entry.label === "Delete Plot" || entry.label === "Clear All Plots")) {
+    if (verb === "Undid" && ["Delete Plot", "Clear All Plots", "Delete Annotation"].includes(entry.label)) {
+      const delSet = Array.isArray(entry.meta?.deletedKeys) && entry.meta.deletedKeys.length
+        ? new Set(entry.meta.deletedKeys)
+        : null;
       for (const p of restored.plots) {
-        p.dirty = true;
-        p.savedAreaKey = null;
+        if (!delSet || delSet.has(p.savedAreaKey)) {
+          p.dirty = true;
+          p.savedAreaKey = null;
+        }
       }
     }
     session.plots = restored.plots;
     session.activePlotId = restored.activePlotId;
     session.nextPlotId = restored.nextPlotId;
-    session.selectedTarget = null;
+    this.clearSelection?.(session);
+    session.hoveredMeas = null;
     this.renderAllOverlays(session);
     this.updateHUD(session, `${verb}: ${entry.label}`);
+    if (verb === "Undid" && entry.label === "Delete Annotation") {
+      const restoredCount = Math.max(1, restored.plots.length - curSnap.plots.length);
+      this.showToast?.(
+        `Restored ${restoredCount} plot${restoredCount === 1 ? "" : "s"} — Save (4) or hold to Save All to re-create annotations.`,
+        4000
+      );
+    }
+    if (session.hudPopoverEl?.isConnected && typeof session.hudPopoverEl._refreshPoints === "function") {
+      session.hudPopoverEl._refreshPoints();
+    }
   },
 
   undoLast(reader) {
@@ -378,7 +441,7 @@ Object.assign(ZotMeasurePlugin, {
       this.showToast("No active plot to delete.", 2000);
       return;
     }
-    this.pushHistory(session, "Delete Plot");
+    this.pushHistory(session, "Delete Plot", { deletedKeys: [plot.savedAreaKey].filter(Boolean) });
     const pageIndex = plot.pageIndex;
     const label = plot.label;
     const removeKeys = [plot.savedAreaKey, plot.recoveredStoreKey].filter(Boolean);
@@ -440,7 +503,7 @@ Object.assign(ZotMeasurePlugin, {
   toggleLinkedGuides(reader) {
     const session = this.sessions.get(reader);
     if (!session) return;
-    session.linkedGuidesActive = !(session.linkedGuidesActive !== false);
+    session.linkedGuidesActive = !session.linkedGuidesActive;
     if (session.hoverPageIndex != null) {
       this.renderPageOverlay(session, session.hoverPageIndex, { draftOnly: true });
     }
@@ -451,6 +514,7 @@ Object.assign(ZotMeasurePlugin, {
     const session = this.sessions.get(reader);
     if (!session) return;
     session.syncSampleActive = !session.syncSampleActive;
+    this.renderAllOverlays(session);
     this.updateHUD(session, `Sync Sample: ${session.syncSampleActive ? "ON" : "OFF"}`);
   },
 

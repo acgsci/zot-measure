@@ -7,3 +7,6 @@ Desktop.ini
 
 # Local release builds (built automatically on v* tags via GitHub Actions)
 dist/
+
+# Local SVG generator script
+scripts/build-workflow-svgs.mjs

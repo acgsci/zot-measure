@@ -9,20 +9,42 @@ Object.assign(ZotMeasurePlugin, {
     );
   },
 
-  getRawPdfView(session) {
+  getAllPanes(session) {
+    if (!session) return [];
+    return session.secondaryPane ? [session, session.secondaryPane] : [session];
+  },
+
+  getActiveViewPane(session) {
     if (!session) return null;
-    let pv = session.pdfView || null;
-    if (!pv) {
+    const sec = this.syncSecondaryPane?.(session) || session.secondaryPane;
+    if (sec && sec.viewerWin && !sec.viewerWin.closed) {
+      if (session._lastActivePane === sec) return sec;
+      try {
+        const ir = session.reader?._internalReader;
+        const lastView = ir?._lastActiveView || ir?._activeView || null;
+        if (lastView && lastView === sec.pdfView && session._lastActivePane !== session) {
+          return sec;
+        }
+      } catch (_) {}
+    }
+    return session;
+  },
+
+  getRawPdfView(session, pane = null) {
+    const p = pane || session;
+    if (!p) return null;
+    let pv = p.pdfView || null;
+    if (!pv && !p.isSecondary) {
       const internal = session.reader?._internalReader;
       const views = [internal?._primaryView, internal?._secondaryView].filter(Boolean);
-      pv = views.find((v) => v?._iframeWindow === session.viewerWin) || internal?._primaryView || null;
+      pv = views.find((v) => v?._iframeWindow === p.viewerWin) || internal?._primaryView || null;
     }
     if (!pv) return null;
     return pv.wrappedJSObject || pv;
   },
 
-  resetPdfViewPointerState(session) {
-    const pv = this.getRawPdfView(session);
+  resetPdfViewPointerState(session, pane = null) {
+    const pv = this.getRawPdfView(session, pane);
     if (!pv) return;
     try {
       if (typeof pv._clearPointerAction === "function") {
@@ -39,11 +61,12 @@ Object.assign(ZotMeasurePlugin, {
     }
   },
 
-  installPdfViewInputGuard(session) {
-    const pv = this.getRawPdfView(session);
+  installPdfViewInputGuard(session, pane = null) {
+    const p = pane || session;
+    const pv = this.getRawPdfView(session, p);
     if (!pv || typeof pv.pointerEventToPosition !== "function") return;
-    if (session._pdfViewGuard?.pv === pv) return;
-    if (session._pdfViewGuard) this.removePdfViewInputGuard(session);
+    if (p._pdfViewGuard?.pv === pv) return;
+    if (p._pdfViewGuard) this.removePdfViewInputGuard(session, p);
     try {
       const hasOwn = Object.prototype.hasOwnProperty.call(pv, "pointerEventToPosition");
       const origFn = pv.pointerEventToPosition;
@@ -54,7 +77,7 @@ Object.assign(ZotMeasurePlugin, {
           const isHudTarget = Boolean(targetEl?.closest?.(`#${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-cursor-menu`));
           const isBadgeTarget = Boolean(session.active && targetEl?.closest?.("[data-plot-badge-id]"));
           if ((this.shouldBlockPdfTextSelection(session) && !isHudTarget) || isBadgeTarget) {
-            this.resetPdfViewPointerState(session);
+            this.resetPdfViewPointerState(session, p);
             return null;
           }
         }
@@ -63,10 +86,10 @@ Object.assign(ZotMeasurePlugin, {
       const exported = this.exportCallbackForObject(
         wrapped,
         pv,
-        session.reader?._iframeWindow || session.viewerWin
+        p.viewerWin || session.reader?._iframeWindow
       );
       pv.pointerEventToPosition = exported;
-      session._pdfViewGuard = { pv, hasOwn, origFn, exported };
+      p._pdfViewGuard = { pv, hasOwn, origFn, exported };
     } catch (err) {
       Zotero.debug(
         `[ZotMeasure] PDFView input guard failed (non-fatal): ${err?.message || err}`
@@ -74,8 +97,9 @@ Object.assign(ZotMeasurePlugin, {
     }
   },
 
-  removePdfViewInputGuard(session) {
-    const guard = session?._pdfViewGuard;
+  removePdfViewInputGuard(session, pane = null) {
+    const p = pane || session;
+    const guard = p?._pdfViewGuard;
     if (!guard) return;
     try {
       if (guard.pv.pointerEventToPosition === guard.exported) {
@@ -88,30 +112,159 @@ Object.assign(ZotMeasurePlugin, {
     } catch (_) {
       // Ignore already-closed view errors
     }
-    session._pdfViewGuard = null;
+    p._pdfViewGuard = null;
+  },
+
+  detachSecondaryPane(session) {
+    const sec = session?.secondaryPane;
+    if (!sec) return;
+    session.secondaryPane = null;
+    if (session._lastActivePane === sec) session._lastActivePane = null;
+    if (session._cursorMenuPane === sec) this.closeCursorMenu?.(session);
+    if (session._calibPopPane === sec) this.closeCalibrationPopover?.(session);
+    if (session._statsCardPane === sec) this.hideSeriesStatsCard?.(session);
+    if (sec.observer) {
+      try { sec.observer.disconnect(); } catch (_) {}
+      sec.observer = null;
+    }
+    if (sec.keyHandler) {
+      try { sec.viewerWin?.removeEventListener("keydown", sec.keyHandler, true); } catch (_) {}
+      try { sec.viewerDoc?.removeEventListener("keydown", sec.keyHandler, true); } catch (_) {}
+      sec.keyHandler = null;
+    }
+    if (sec.keyUpHandler) {
+      try { sec.viewerWin?.removeEventListener("keyup", sec.keyUpHandler, true); } catch (_) {}
+      try { sec.viewerDoc?.removeEventListener("keyup", sec.keyUpHandler, true); } catch (_) {}
+      sec.keyUpHandler = null;
+    }
+    if (sec.keyPressHandler) {
+      try { sec.viewerWin?.removeEventListener("keypress", sec.keyPressHandler, true); } catch (_) {}
+      try { sec.viewerDoc?.removeEventListener("keypress", sec.keyPressHandler, true); } catch (_) {}
+      sec.keyPressHandler = null;
+    }
+    if (sec.blurHandler) {
+      try { sec.viewerWin?.removeEventListener("blur", sec.blurHandler, true); } catch (_) {}
+      sec.blurHandler = null;
+    }
+    if (sec.viewerInputHandler && sec.viewerInputTarget) {
+      for (const evName of VIEWER_INPUT_EVENTS) {
+        try { sec.viewerInputTarget.removeEventListener(evName, sec.viewerInputHandler, true); } catch (_) {}
+      }
+      sec.viewerInputHandler = null;
+      sec.viewerInputTarget = null;
+    }
+    if (sec.selectionChangeHandler) {
+      try { sec.viewerDoc?.removeEventListener("selectionchange", sec.selectionChangeHandler); } catch (_) {}
+      sec.selectionChangeHandler = null;
+    }
+    if (sec._annSelectCleanup) {
+      try { sec._annSelectCleanup(); } catch (_) {}
+      sec._annSelectCleanup = null;
+    }
+    if (sec._pointerLeaveCleanup) {
+      try { sec._pointerLeaveCleanup(); } catch (_) {}
+      sec._pointerLeaveCleanup = null;
+    }
+    try {
+      const eb = sec.pdfApp?.eventBus;
+      if (eb && typeof eb.off === "function") {
+        for (const [evName, fn] of sec.eventListeners || []) {
+          try { eb.off(evName, fn); } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    sec.eventListeners = [];
+    this.removePdfViewInputGuard(session, sec);
+    try {
+      sec.viewerDoc?.documentElement?.classList?.remove(ACTIVE_CLASS);
+      sec.viewerDoc?.documentElement?.classList?.remove("zotero-zot-measure-crosshair");
+      sec.viewerDoc?.getElementById(STYLE_ID)?.remove?.();
+      for (const entry of sec.overlays.values()) {
+        try { entry.svg.remove(); } catch (_) {}
+      }
+    } catch (_) {}
+    sec.overlays.clear();
+  },
+
+  syncSecondaryPane(session) {
+    if (!session) return null;
+    let secView = null;
+    let secWin = null;
+    let secDoc = null;
+    let valid = false;
+    try {
+      secView = session.reader?._internalReader?._secondaryView || null;
+      secWin = secView?._iframeWindow || null;
+      secDoc = secWin?.document || null;
+      valid = Boolean(
+        secWin &&
+        secDoc &&
+        !secWin.closed &&
+        secWin !== session.viewerWin &&
+        (secWin.PDFViewerApplication || secDoc.getElementById("viewer"))
+      );
+    } catch (_) {
+      valid = false;
+    }
+    if (valid && session.secondaryPane?.viewerWin === secWin) {
+      return session.secondaryPane;
+    }
+    if (session.secondaryPane) {
+      this.detachSecondaryPane(session);
+    }
+    if (!valid) return null;
+    const sec = {
+      isSecondary: true,
+      viewerWin: secWin,
+      viewerDoc: secDoc,
+      pdfApp: secWin.PDFViewerApplication || null,
+      pdfView: secView,
+      overlays: new Map(),
+      observer: null,
+      eventListeners: [],
+      _pdfViewGuard: null,
+      keyHandler: null,
+      keyUpHandler: null,
+      keyPressHandler: null,
+      blurHandler: null,
+      viewerInputHandler: null,
+      viewerInputTarget: null,
+      selectionChangeHandler: null,
+      _annSelectCleanup: null
+    };
+    session.secondaryPane = sec;
+    try {
+      this.ensureActiveStyle(session, secDoc);
+      this.attachPaneObservers(session, sec);
+    } catch (err) {
+      Zotero.debug(`[ZotMeasure] secondary pane attach skipped: ${err?.message || err}`);
+    }
+    return sec;
   },
 
   syncInteractionState(session) {
     if (!session) return;
-    this.installPdfViewInputGuard(session);
     const blocking = this.shouldBlockPdfTextSelection(session);
     const prevBlocking = Boolean(session._wasBlocking);
     session._wasBlocking = blocking;
-    if (blocking && !prevBlocking) {
-      this.resetPdfViewPointerState(session);
-      this.clearViewerSelection(session);
-    } else if (!blocking && prevBlocking) {
-      this.resetPdfViewPointerState(session);
-    }
-    try {
-      session.viewerDoc?.documentElement?.classList?.toggle(ACTIVE_CLASS, blocking);
-    } catch (_) {
-      // Ignore
-    }
-    const cursor = blocking && session.tool && session.tool !== "select" ? "crosshair" : "default";
-    for (const entry of session.overlays.values()) {
-      entry.svg.style.pointerEvents = blocking ? "auto" : "none";
-      entry.svg.style.cursor = cursor;
+    const wantCrosshair = Boolean(blocking && session.tool && session.tool !== "select");
+    const cursor = wantCrosshair ? "crosshair" : "default";
+    for (const p of this.getAllPanes(session)) {
+      this.installPdfViewInputGuard(session, p);
+      if (blocking && !prevBlocking) {
+        this.resetPdfViewPointerState(session, p);
+        if (!p.isSecondary) this.clearViewerSelection(session);
+      } else if (!blocking && prevBlocking) {
+        this.resetPdfViewPointerState(session, p);
+      }
+      try {
+        p.viewerDoc?.documentElement?.classList?.toggle(ACTIVE_CLASS, blocking);
+        p.viewerDoc?.documentElement?.classList?.toggle("zotero-zot-measure-crosshair", wantCrosshair);
+      } catch (_) {}
+      for (const entry of p.overlays.values()) {
+        entry.svg.style.pointerEvents = blocking ? "auto" : "none";
+        entry.svg.style.cursor = cursor;
+      }
     }
   },
 
@@ -123,8 +276,9 @@ Object.assign(ZotMeasurePlugin, {
     return Math.max(0, Number(p) - 1);
   },
 
-  getPageMetrics(session, pageIndex, pageEl) {
-    const pageView = session.pdfApp?.pdfViewer?.getPageView?.(pageIndex);
+  getPageMetrics(session, pageIndex, pageEl, pane = null) {
+    const p = pane || session;
+    const pageView = p.pdfApp?.pdfViewer?.getPageView?.(pageIndex);
     const vp = pageView?.viewport || null;
     const viewBox = vp?.viewBox || pageView?.pdfPage?.view || null;
     let pageWidth = 612;
@@ -181,7 +335,7 @@ Object.assign(ZotMeasurePlugin, {
     this.setReadout(session, this.formatLiveDraftReadout(session, config));
   },
 
-  clientToPdfPoint(session, pageIndex, pageEl, clientX, clientY, preCanvas = null, preRect = null) {
+  clientToPdfPoint(session, pageIndex, pageEl, clientX, clientY, preCanvas = null, preRect = null, pane = null) {
     const pdfCanvas = preCanvas || pageEl?.querySelector?.("canvas");
     const rect = preRect || (pdfCanvas || pageEl).getBoundingClientRect();
     const cssX = clientX - rect.left;
@@ -189,7 +343,8 @@ Object.assign(ZotMeasurePlugin, {
     const { viewport, pageWidth, pageHeight } = this.getPageMetrics(
       session,
       pageIndex,
-      pageEl
+      pageEl,
+      pane
     );
 
     if (viewport && typeof viewport.convertToPdfPoint === "function") {
@@ -210,11 +365,12 @@ Object.assign(ZotMeasurePlugin, {
     return [x, y];
   },
 
-  pdfToSvgPoint(session, pageIndex, pageEl, pt) {
+  pdfToSvgPoint(session, pageIndex, pageEl, pt, pane = null) {
     const { viewport, pageHeight } = this.getPageMetrics(
       session,
       pageIndex,
-      pageEl
+      pageEl,
+      pane
     );
     if (viewport && typeof viewport.convertToViewportPoint === "function") {
       try {
@@ -230,11 +386,11 @@ Object.assign(ZotMeasurePlugin, {
     return [pt[0], pageHeight - pt[1]];
   },
 
-  pdfToPageViewportPoint(session, pageIndex, pageEl, pdfPt) {
+  pdfToPageViewportPoint(session, pageIndex, pageEl, pdfPt, pane = null) {
     if (!session || !pageEl || !Array.isArray(pdfPt) || pdfPt.length < 2) return null;
     const pageRect = pageEl.getBoundingClientRect?.();
     if (!pageRect?.width || !pageRect?.height) return null;
-    const metrics = this.getPageMetrics(session, pageIndex, pageEl);
+    const metrics = this.getPageMetrics(session, pageIndex, pageEl, pane);
     if (metrics?.viewport && typeof metrics.viewport.convertToViewportPoint === "function") {
       try {
         const vp = metrics.viewport.convertToViewportPoint(pdfPt[0], pdfPt[1]);
@@ -270,15 +426,22 @@ Object.assign(ZotMeasurePlugin, {
   },
 
   handleViewerKeyDown(session, ev) {
+    if (ev._zmHandled) return;
     const tEl = ev.target?.nodeType === 3 ? ev.target.parentElement : ev.target;
     const tag = String(tEl?.tagName || "").toUpperCase();
+    const activeDialog = this.getActiveDialogEl?.(session) || null;
+    if (activeDialog && (ev.key === "Tab" || ev.code === "Tab")) {
+      if (this.trapDialogTab?.(activeDialog.ownerDocument || session.viewerDoc, activeDialog, ev)) {
+        ev._zmHandled = true;
+        return;
+      }
+    }
     if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || tEl?.isContentEditable) return;
     if (session.calibPopoverEl?.contains?.(tEl)) return;
-    const inCursorMenu = Boolean(session.cursorMenuEl?.contains?.(tEl));
-    if (!inCursorMenu && tag === "BUTTON") return;
 
     const kLower = String(ev.key || "").toLowerCase();
     const stopEv = () => {
+      ev._zmHandled = true;
       ev.preventDefault();
       ev.stopPropagation();
       ev.stopImmediatePropagation?.();
@@ -298,6 +461,7 @@ Object.assign(ZotMeasurePlugin, {
 
     if (ev.key === "Escape") {
       stopEv();
+      session._swallowEscUntil = Date.now() + 300;
       if (session._delConfirmPlotId != null && typeof this.resetDeletePlotConfirm === "function") {
         this.resetDeletePlotConfirm(session);
         this.updateHUD(session, "Delete canceled");
@@ -316,7 +480,9 @@ Object.assign(ZotMeasurePlugin, {
         this.updateHUD(session);
       } else if (session.tool) {
         session.tool = null;
-        session.selectedTarget = null;
+        this.clearSelection?.(session);
+        this.hideToolCursorBadge?.(session);
+        this.syncInteractionState(session);
         this.renderAllOverlays(session);
         this.updateHUD(session, "Tool deselected — pick a tool or press Esc again to exit");
       } else {
@@ -325,9 +491,17 @@ Object.assign(ZotMeasurePlugin, {
       return;
     }
 
+    const inCursorMenu = Boolean(session.cursorMenuEl?.contains?.(tEl));
+    if (!inCursorMenu && tag === "BUTTON" && (ev.key === "Enter" || ev.key === " ")) return;
+
     if (ev.key === "Enter" && session.draft?.tool === "polyline") {
       stopEv();
       this.finishPolylineDraft(session, Boolean(session.cKeyHeld));
+      return;
+    }
+    if (ev.key === "Enter" && session.draft?.tool === "calibBaseline") {
+      stopEv();
+      this.finishBaselineDraft(session);
       return;
     }
 
@@ -408,32 +582,43 @@ Object.assign(ZotMeasurePlugin, {
       return;
     }
 
-    if ((kLower === "2" || kLower === "3" || kLower === "6") && typeof this.openCursorMenuByShortcut === "function") {
+    if ((kLower === "2" || kLower === "3" || kLower === "5" || kLower === "6") && typeof this.openCursorMenuByShortcut === "function") {
       stopEv();
       this.closeHudPopover(session);
-      this.openCursorMenuByShortcut(session, kLower === "2" ? "calibrate" : kLower === "3" ? "measure" : "export");
+      this.openCursorMenuByShortcut(
+        session,
+        kLower === "2" ? "calibrate" : kLower === "3" ? "measure" : kLower === "5" ? "import" : "export"
+      );
+      return;
+    }
+    if (kLower === "4" || ev.code === "Digit4") {
+      stopEv();
+      if (ev.repeat) return;
+      this.closeAllMenus(session);
+      this.startSaveHold?.(session, "key");
       return;
     }
     const singleKeyActions = {
-      "4": () => {
-        this.closeAllMenus(session);
-        this.saveActivePlotToZotero(session.reader);
-      },
-      "5": () => {
-        this.closeAllMenus(session);
-        this.importPlotsFromZotero(session.reader, { showToast: true });
-      },
       "[": () => this.cycleActivePlot(session, -1),
       "]": () => this.cycleActivePlot(session, 1),
       ",": () => this.cycleActiveSeries(session, -1),
       ".": () => this.cycleActiveSeries(session, 1),
-      [kDisplay]: () => this.cycleDisplayMode(session.reader),
+      [kDisplay]: () => this.cycleDisplayMode(session),
       [kLoupe]: () => this.toggleLoupe(session.reader),
       [kSnap]: () => this.toggleCurveSnap(session.reader),
       m: () => this.toggleHudCollapsed(session),
       r: () => this.toggleRegression(session.reader),
-      g: () => this.toggleAxisGuides(session.reader)
+      g: () => (ev.shiftKey ? this.toggleLinkedGuides(session.reader) : this.toggleAxisGuides(session.reader)),
+      k: () => {
+        this.closeAllMenus(session);
+        this.openLinkAxisDialog(session);
+      }
     };
+    if (ev.shiftKey && kLower === "s") {
+      stopEv();
+      this.toggleSyncSample(session.reader);
+      return;
+    }
     const mappedTool = kLower === "1"
       ? "area"
       : Object.keys(TOOL_HOTKEYS).find((t) => TOOL_HOTKEYS[t] === kLower) || null;
@@ -442,19 +627,44 @@ Object.assign(ZotMeasurePlugin, {
       this.selectTool(session, mappedTool);
       return;
     }
-    const action = singleKeyActions[kLower];
+    const codeKey = !ev.shiftKey
+      ? (ev.code === "BracketLeft" ? "[" : ev.code === "BracketRight" ? "]" : ev.code === "Comma" ? "," : ev.code === "Period" ? "." : null)
+      : null;
+    const action = singleKeyActions[kLower] || (codeKey ? singleKeyActions[codeKey] : null);
     if (action) {
       stopEv();
       action();
     }
   },
 
-  handleViewerInput(session, ev) {
+  findPageElAtClientPoint(doc, targetEl, clientX, clientY) {
+    const direct = targetEl?.closest?.("#viewer .page[data-page-number]");
+    if (direct) return direct;
+    if (!doc || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+    for (const pageEl of doc.querySelectorAll?.("#viewer .page[data-page-number]") || []) {
+      const r = pageEl.getBoundingClientRect?.();
+      if (r && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        return pageEl;
+      }
+    }
+    return null;
+  },
+
+  handleViewerInput(session, ev, pane = null) {
     if (!session.active) return;
+    const p = pane || session;
     const target = ev.target;
     const targetEl = target?.nodeType === 3 ? target.parentElement : target;
+    const isHudEl = Boolean(targetEl?.closest?.(`#${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-cursor-menu, .zm-stats-card`));
+    if (ev.type === "pointermove" && isHudEl) {
+      this.hideToolCursorBadge?.(session);
+      return;
+    }
     if (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(targetEl?.tagName)) return;
-    if (targetEl?.closest?.(`#${HUD_ID}, .zm-popover, .zm-calib-pop, .zm-cursor-menu`)) return;
+    if (isHudEl) return;
+    if (ev.type === "pointerdown" || ev.type === "mousedown") {
+      session._lastActivePane = p;
+    }
 
     if (
       session._suppressUntilUp &&
@@ -473,6 +683,16 @@ Object.assign(ZotMeasurePlugin, {
       session._lastClientX = ev.clientX;
       session._lastClientY = ev.clientY;
       session._lastClientTime = Date.now();
+      if (
+        !p.isSecondary &&
+        session.tool &&
+        !session.loupeActive &&
+        !session.cursorMenuMode &&
+        !session.hudPopoverEl &&
+        !session.calibPopoverEl
+      ) {
+        this.updateToolCursorBadge?.(session, ev.clientX, ev.clientY);
+      }
     }
 
     const blocking = this.shouldBlockPdfTextSelection(session);
@@ -482,9 +702,10 @@ Object.assign(ZotMeasurePlugin, {
         if (lPage) {
           const lIdx = parseInt(lPage.getAttribute("data-page-number"), 10) - 1;
           if (Number.isFinite(lIdx) && lIdx >= 0) {
-            const lPt = this.clientToPdfPoint(session, lIdx, lPage, ev.clientX, ev.clientY);
+            const lPt = this.clientToPdfPoint(session, lIdx, lPage, ev.clientX, ev.clientY, null, null, p);
             if (session.loupeActive) {
-              this.updateLoupe(session, lIdx, lPage, ev.clientX, ev.clientY, lPt, this.getConfig());
+              if (!p.isSecondary) this.updateLoupe(session, lIdx, lPage, ev.clientX, ev.clientY, lPt, this.getConfig());
+              else this.hideLoupe(session);
             }
             const prevPlotId = session.hoveredPlotId ?? null;
             const prevPlotPage = session.hoveredPlotPage ?? null;
@@ -492,18 +713,45 @@ Object.assign(ZotMeasurePlugin, {
             session.hoveredPlotId = hp ? hp.id : null;
             session.hoveredPlotPage = hp ? lIdx : null;
             if ((session.displayMode || "smart") === "smart" && prevPlotId !== session.hoveredPlotId) {
-              if (prevPlotPage != null && prevPlotPage !== lIdx) this.renderPageOverlay(session, prevPlotPage);
-              this.renderPageOverlay(session, lIdx);
+              if (prevPlotPage != null && prevPlotPage !== lIdx) this.renderPageOverlay(session, prevPlotPage, { skipSiblings: true });
+              this.renderPageOverlay(session, lIdx, { skipSiblings: true });
             }
+            const prevHover = session.hoveredMeas;
+            const nextHover = this.hitTestHoveredMeasurement?.(session, lIdx, lPage, lPt, p) || null;
+            const hoverChanged =
+              (prevHover?.plotId ?? null) !== (nextHover?.plotId ?? null) ||
+              (prevHover?.measIndex ?? null) !== (nextHover?.measIndex ?? null) ||
+              (prevHover?.pageIndex ?? null) !== (nextHover?.pageIndex ?? null);
+            session.hoverPt = lPt;
+            session.hoverPageIndex = lIdx;
+            session.hoveredMeas = nextHover;
+            if (hoverChanged || session.axisGuidesActive) {
+              this.renderPageOverlay(session, lIdx, { draftOnly: true });
+            }
+            this.syncSeriesStatsCard?.(session, p);
           }
         } else {
           if (session.loupeActive) this.hideLoupe(session);
+          if (session.hoverPageIndex != null) {
+            const gPage = session.hoverPageIndex;
+            session.hoverPt = null;
+            session.hoverPageIndex = null;
+            if (session.axisGuidesActive) {
+              this.renderPageOverlay(session, gPage, { draftOnly: true });
+            }
+          }
+          if (session.hoveredMeas) {
+            const hPage = session.hoveredMeas.pageIndex;
+            session.hoveredMeas = null;
+            if (hPage != null) this.renderPageOverlay(session, hPage, { draftOnly: true });
+            this.scheduleHideSeriesStatsCard?.(session);
+          }
           if (session.hoveredPlotId != null) {
             const prevPage = session.hoveredPlotPage;
             session.hoveredPlotId = null;
             session.hoveredPlotPage = null;
             if ((session.displayMode || "smart") === "smart" && prevPage != null) {
-              this.renderPageOverlay(session, prevPage);
+              this.renderPageOverlay(session, prevPage, { skipSiblings: true });
             }
           }
         }
@@ -520,25 +768,25 @@ Object.assign(ZotMeasurePlugin, {
         if (Number.isFinite(badgePageIndex) && badgePageIndex >= 0) {
           ev.preventDefault();
           ev.stopImmediatePropagation();
-          this.handleOverlayPointerDown(session, badgePageIndex, badgePage, ev);
+          this.handleOverlayPointerDown(session, badgePageIndex, badgePage, ev, p);
         }
       } else if (ev.type === "pointerdown" && ev.button === 0 && !session.draft && session.tool !== "area") {
-        const clickPage = targetEl?.closest?.("#viewer .page[data-page-number]");
+        const clickPage = this.findPageElAtClientPoint(p.viewerDoc, targetEl, ev.clientX, ev.clientY);
         if (clickPage) {
           const cIdx = parseInt(clickPage.getAttribute("data-page-number"), 10) - 1;
           if (Number.isFinite(cIdx) && cIdx >= 0) {
-            const cPt = this.clientToPdfPoint(session, cIdx, clickPage, ev.clientX, ev.clientY);
+            const cPt = this.clientToPdfPoint(session, cIdx, clickPage, ev.clientX, ev.clientY, null, null, p);
             const hp = this.findPlotAtPoint(session, cIdx, cPt);
             if (hp) {
               if (session.activePlotId !== hp.id) {
                 session.activePlotId = hp.id;
-                session.selectedTarget = null;
+                this.clearSelection?.(session);
                 this.renderAllOverlays(session);
                 this.updateHUD(session, `Active: ${hp.label}`);
               }
             } else if (session.activePlotId != null) {
               session.activePlotId = null;
-              session.selectedTarget = null;
+              this.clearSelection?.(session);
               this.renderAllOverlays(session);
               this.updateHUD(session, "Plot unselected");
             }
@@ -561,7 +809,7 @@ Object.assign(ZotMeasurePlugin, {
     const isGestureEv = ["pointermove", "pointerup", "pointercancel", "mousemove", "mouseup"].includes(ev.type);
     if (!pageEl && isGestureEv) {
       const activeGesture = session.dragState || session.draft;
-      if (activeGesture) pageEl = session.overlays.get(activeGesture.pageIndex)?.pageEl || null;
+      if (activeGesture) pageEl = p.overlays.get(activeGesture.pageIndex)?.pageEl || null;
     }
     if (!pageEl) return;
 
@@ -571,13 +819,14 @@ Object.assign(ZotMeasurePlugin, {
     ev.preventDefault();
     ev.stopImmediatePropagation();
 
-    if (ev.type === "pointerdown") this.handleOverlayPointerDown(session, pageIndex, pageEl, ev);
-    else if (ev.type === "pointermove") this.handleOverlayPointerMove(session, pageIndex, pageEl, ev);
+    if (ev.type === "pointerdown") this.handleOverlayPointerDown(session, pageIndex, pageEl, ev, p);
+    else if (ev.type === "pointermove") this.handleOverlayPointerMove(session, pageIndex, pageEl, ev, p);
     else if (ev.type === "pointerup" || ev.type === "pointercancel") this.handleOverlayPointerUp(session, pageIndex);
     else if (ev.type === "dblclick") this.handleOverlayDblClick(session, pageIndex);
   },
 
-  attachViewerObservers(session) {
+  attachPaneObservers(session, pane) {
+    const p = pane || session;
     let scheduled = false;
     const scheduleSync = () => {
       if (scheduled) return;
@@ -598,11 +847,11 @@ Object.assign(ZotMeasurePlugin, {
       }
     };
 
-    const viewer = session.viewerDoc.getElementById("viewer");
+    const viewer = p.viewerDoc.getElementById("viewer");
     if (viewer) {
       const mainWin = Zotero.getMainWindow();
-      const MO = mainWin?.MutationObserver || session.viewerWin?.MutationObserver;
-      const moWin = mainWin?.MutationObserver ? mainWin : session.viewerWin;
+      const MO = mainWin?.MutationObserver || p.viewerWin?.MutationObserver;
+      const moWin = mainWin?.MutationObserver ? mainWin : p.viewerWin;
       if (MO) {
         try {
           const cb =
@@ -616,7 +865,7 @@ Object.assign(ZotMeasurePlugin, {
             moWin
           );
           obs.observe(viewer, opts);
-          session.observer = obs;
+          p.observer = obs;
         } catch (err) {
           Zotero.debug(
             `[ZotMeasure] MutationObserver attach failed (non-fatal): ${err?.message || err}`
@@ -625,7 +874,7 @@ Object.assign(ZotMeasurePlugin, {
       }
     }
 
-    const eb = session.pdfApp?.eventBus;
+    const eb = p.pdfApp?.eventBus;
     if (eb && typeof eb.on === "function") {
       const onRefresh = this.exportCallbackForObject(
         () => {
@@ -633,12 +882,12 @@ Object.assign(ZotMeasurePlugin, {
           scheduleSync();
         },
         eb,
-        session.viewerWin
+        p.viewerWin
       );
       for (const evName of ["pagerendered", "scalechanging", "rotationchanging", "pagechanging"]) {
         try {
           eb.on(evName, onRefresh);
-          session.eventListeners.push([evName, onRefresh]);
+          p.eventListeners.push([evName, onRefresh]);
         } catch (_) {
           // Ignore
         }
@@ -653,40 +902,142 @@ Object.assign(ZotMeasurePlugin, {
         this.refreshPolylineClosePreview(session);
       }
     };
+    const swallowEscapeUp = (ev) => {
+      if (ev.key === "Escape" && session._swallowEscUntil && Date.now() < session._swallowEscUntil) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation?.();
+        session._swallowEscUntil = 0;
+        return true;
+      }
+      return false;
+    };
+    const swallowDialogTab = (ev) => {
+      if (ev.key !== "Tab" && ev.code !== "Tab") return false;
+      if (!this.getActiveDialogEl?.(session)) return false;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation?.();
+      return true;
+    };
+    const keyPressHandler = (ev) => {
+      swallowDialogTab(ev);
+    };
     const keyUpHandler = (ev) => {
+      if (swallowDialogTab(ev)) return;
+      if (swallowEscapeUp(ev)) return;
+      if ((ev.key === "4" || ev.code === "Digit4") && session._saveHold?.source === "key") {
+        this.endSaveHold?.(session, { triggerShortSave: true });
+        return;
+      }
       if (ev.key?.toLowerCase() === this.getConfig().hotkeyClose) resetCloseKey();
     };
     const blurHandler = () => {
       resetCloseKey();
+      this.cancelSaveHold?.(session);
       if (session._suppressUntilUp) {
         session._suppressUntilUp = false;
         this.syncInteractionState(session);
       }
     };
 
-    session.keyHandler = keyHandler;
-    session.keyUpHandler = keyUpHandler;
-    session.blurHandler = blurHandler;
-    const keyTarget = session.viewerWin || session.viewerDoc;
+    p.keyHandler = keyHandler;
+    p.keyPressHandler = keyPressHandler;
+    p.keyUpHandler = keyUpHandler;
+    p.blurHandler = blurHandler;
+    const keyTarget = p.viewerWin || p.viewerDoc;
     keyTarget.addEventListener("keydown", keyHandler, true);
+    keyTarget.addEventListener("keypress", keyPressHandler, true);
     keyTarget.addEventListener("keyup", keyUpHandler, true);
-    session.viewerWin?.addEventListener("blur", blurHandler, true);
-    if (session.toolbarDoc && session.toolbarDoc !== session.viewerDoc) {
+    p.viewerWin?.addEventListener("blur", blurHandler, true);
+    if (!p.isSecondary && session.toolbarDoc && session.toolbarDoc !== p.viewerDoc) {
+      session.toolbarDoc.defaultView?.addEventListener?.("keydown", keyHandler, true);
+      session.toolbarDoc.defaultView?.addEventListener?.("keypress", keyPressHandler, true);
+      session.toolbarDoc.defaultView?.addEventListener?.("keyup", keyUpHandler, true);
       session.toolbarDoc.addEventListener("keydown", keyHandler, true);
+      session.toolbarDoc.addEventListener("keypress", keyPressHandler, true);
       session.toolbarDoc.addEventListener("keyup", keyUpHandler, true);
     }
+    if (!p.isSecondary) {
+      const topWin = session.toolbarDoc?.defaultView?.top || Zotero.getMainWindow?.();
+      if (
+        topWin &&
+        topWin !== p.viewerWin &&
+        topWin !== session.toolbarDoc?.defaultView &&
+        !session._topKeyHandler
+      ) {
+        const isReaderActiveInTop = () => {
+          try {
+            if (topWin.Zotero_Tabs?.selectedID) {
+              return Zotero.Reader?.getByTabID?.(topWin.Zotero_Tabs.selectedID) === session.reader;
+            }
+            return session.toolbarDoc?.defaultView?.top === topWin;
+          } catch (_) {
+            return false;
+          }
+        };
+        const isTargetInReader = (ev) => {
+          try {
+            const ownerDoc = ev.target?.ownerDocument || ev.target;
+            if (
+              ownerDoc === session.viewerDoc ||
+              ownerDoc === session.secondaryPane?.viewerDoc ||
+              ownerDoc === session.toolbarDoc
+            ) {
+              return true;
+            }
+            if (ownerDoc === topWin.document) {
+              const activeEl = topWin.document?.activeElement;
+              const activeTag = String(activeEl?.tagName || "").toUpperCase();
+              return (
+                !["INPUT", "TEXTAREA", "SELECT", "SEARCH-TEXTBOX"].includes(activeTag) &&
+                !activeEl?.isContentEditable
+              );
+            }
+          } catch (_) {}
+          return false;
+        };
+        const topKeyHandler = (ev) => {
+          if (!session.active || ev._zmHandled) return;
+          if (!isReaderActiveInTop() || !isTargetInReader(ev)) return;
+          this.handleViewerKeyDown(session, ev);
+        };
+        const topKeyPressHandler = (ev) => {
+          if (!session.active || !isReaderActiveInTop()) return;
+          swallowDialogTab(ev);
+        };
+        const topKeyUpHandler = (ev) => {
+          if (!session.active || !isReaderActiveInTop()) return;
+          if (swallowDialogTab(ev)) return;
+          if ((ev.key === "4" || ev.code === "Digit4") && session._saveHold?.source === "key") {
+            this.endSaveHold?.(session, { triggerShortSave: true });
+            return;
+          }
+          swallowEscapeUp(ev);
+        };
+        try {
+          topWin.addEventListener("keydown", topKeyHandler, true);
+          topWin.addEventListener("keypress", topKeyPressHandler, true);
+          topWin.addEventListener("keyup", topKeyUpHandler, true);
+          session._topKeyWin = topWin;
+          session._topKeyHandler = topKeyHandler;
+          session._topKeyPressHandler = topKeyPressHandler;
+          session._topKeyUpHandler = topKeyUpHandler;
+        } catch (_) {}
+      }
+    }
 
-    const viewerInputHandler = (ev) => this.handleViewerInput(session, ev);
-    const inputTarget = session.viewerWin || session.viewerDoc;
-    session.viewerInputHandler = viewerInputHandler;
-    session.viewerInputTarget = inputTarget;
+    const viewerInputHandler = (ev) => this.handleViewerInput(session, ev, p);
+    const inputTarget = p.viewerWin || p.viewerDoc;
+    p.viewerInputHandler = viewerInputHandler;
+    p.viewerInputTarget = inputTarget;
     for (const evName of VIEWER_INPUT_EVENTS) {
       inputTarget.addEventListener(evName, viewerInputHandler, true);
     }
 
     const selectionChangeHandler = () => {
       if (!this.shouldBlockPdfTextSelection(session)) return;
-      const activeEl = session.viewerDoc?.activeElement;
+      const activeEl = p.viewerDoc?.activeElement;
       const activeTag = String(activeEl?.tagName || "").toUpperCase();
       if (
         activeTag === "INPUT" ||
@@ -696,17 +1047,21 @@ Object.assign(ZotMeasurePlugin, {
       ) {
         return;
       }
-      this.clearViewerSelection(session);
+      if (!p.isSecondary) {
+        this.clearViewerSelection(session);
+      } else {
+        try { p.viewerWin?.getSelection?.()?.removeAllRanges?.(); } catch (_) {}
+      }
     };
-    session.selectionChangeHandler = selectionChangeHandler;
-    session.viewerDoc.addEventListener("selectionchange", selectionChangeHandler);
+    p.selectionChangeHandler = selectionChangeHandler;
+    p.viewerDoc.addEventListener("selectionchange", selectionChangeHandler);
 
-    if (session._annSelectCleanup) {
-      try { session._annSelectCleanup(); } catch (_) {}
-      session._annSelectCleanup = null;
+    if (p._annSelectCleanup) {
+      try { p._annSelectCleanup(); } catch (_) {}
+      p._annSelectCleanup = null;
     }
-    const annDocs = [session.viewerDoc];
-    if (session.toolbarDoc && session.toolbarDoc !== session.viewerDoc) {
+    const annDocs = [p.viewerDoc];
+    if (!p.isSecondary && session.toolbarDoc && session.toolbarDoc !== p.viewerDoc) {
       annDocs.push(session.toolbarDoc);
     }
     const onAnnClick = (ev) => {
@@ -723,9 +1078,9 @@ Object.assign(ZotMeasurePlugin, {
         annEl.dataset?.annotationId ||
         annEl.dataset?.annotationKey ||
         null;
-      const win = session.viewerWin || Zotero.getMainWindow?.();
+      const win = p.viewerWin || Zotero.getMainWindow?.();
       const schedule = typeof win?.setTimeout === "function" ? win.setTimeout.bind(win) : setTimeout;
-      schedule(() => {
+      const trySyncSelected = (allowRetry) => {
         if (!session.active) return;
         let key = directKey;
         if (!key) {
@@ -739,19 +1094,74 @@ Object.assign(ZotMeasurePlugin, {
         }
         if (key) {
           Promise.resolve(this.syncActivePlotFromAnnotation(session, key)).catch(() => {});
+        } else if (allowRetry) {
+          schedule(() => trySyncSelected(false), 120);
         }
-      }, 40);
+      };
+      schedule(() => trySyncSelected(true), 40);
     };
     for (const d of annDocs) {
       try { d.addEventListener("click", onAnnClick, true); } catch (_) {}
     }
-    session._annSelectCleanup = () => {
+    p._annSelectCleanup = () => {
       for (const d of annDocs) {
         try { d.removeEventListener("click", onAnnClick, true); } catch (_) {}
       }
     };
 
-    this.installPdfViewInputGuard(session);
+    if (p._pointerLeaveCleanup) {
+      try { p._pointerLeaveCleanup(); } catch (_) {}
+      p._pointerLeaveCleanup = null;
+    }
+    const docRoot = p.viewerDoc?.documentElement;
+    if (docRoot && typeof docRoot.addEventListener === "function") {
+      const onPointerLeave = () => {
+        if (!p.isSecondary) this.hideToolCursorBadge?.(session);
+      };
+      docRoot.addEventListener("pointerleave", onPointerLeave);
+      p._pointerLeaveCleanup = () => {
+        try { docRoot.removeEventListener("pointerleave", onPointerLeave); } catch (_) {}
+      };
+    }
+
+    this.installPdfViewInputGuard(session, p);
+  },
+
+  attachViewerObservers(session) {
+    this.attachPaneObservers(session, session);
+
+    // Watch outer reader DOM for split-view iframe open/close
+    const tbDoc = session.toolbarDoc;
+    if (tbDoc?.body && !session._splitViewObserver) {
+      const mainWin = Zotero.getMainWindow();
+      const MO = mainWin?.MutationObserver || tbDoc.defaultView?.MutationObserver;
+      const moWin = mainWin?.MutationObserver ? mainWin : tbDoc.defaultView;
+      if (MO) {
+        let splitScheduled = false;
+        const onSplitMut = () => {
+          if (splitScheduled) return;
+          splitScheduled = true;
+          const schedule = typeof moWin?.setTimeout === "function" ? moWin.setTimeout.bind(moWin) : setTimeout;
+          schedule(() => {
+            splitScheduled = false;
+            const prevSec = session.secondaryPane?.viewerWin || null;
+            const nextSec = this.syncSecondaryPane(session)?.viewerWin || null;
+            if (prevSec !== nextSec) {
+              this.syncPageOverlays(session, { forceRender: true });
+            }
+          }, 120);
+        };
+        try {
+          const cb = moWin === mainWin
+            ? onSplitMut
+            : this.exportCallbackForObject(onSplitMut, MO, moWin);
+          const obs = new MO(cb);
+          const opts = this.cloneForObject({ childList: true, subtree: true }, obs, moWin);
+          obs.observe(tbDoc.body, opts);
+          session._splitViewObserver = obs;
+        } catch (_) {}
+      }
+    }
   },
 
   async syncActivePlotFromAnnotation(session, annKey) {
@@ -779,14 +1189,16 @@ Object.assign(ZotMeasurePlugin, {
     }
     if (match && session.activePlotId !== match.id) {
       session.activePlotId = match.id;
-      session.selectedTarget = null;
+      this.clearSelection?.(session);
       this.renderAllOverlays(session);
       this.updateHUD(session, `Active: ${match.label}`);
     }
   },
 
-  syncPageOverlays(session, { forceRender = false } = {}) {
-    const doc = session.viewerDoc;
+  syncPaneOverlays(session, pane, { forceRender = false } = {}) {
+    const p = pane || session;
+    const doc = p.viewerDoc;
+    if (!doc) return;
     const pages = doc.querySelectorAll("#viewer .page[data-page-number]");
     const seen = new Set();
     const changedPages = new Set();
@@ -797,7 +1209,7 @@ Object.assign(ZotMeasurePlugin, {
       const pageIndex = pageNum - 1;
       seen.add(pageIndex);
 
-      let entry = session.overlays.get(pageIndex);
+      let entry = p.overlays.get(pageIndex);
       let isNew = false;
       if (!entry || entry.pageEl !== pageEl || !entry.svg.isConnected) {
         const old = pageEl.querySelector("." + OVERLAY_CLASS);
@@ -809,21 +1221,22 @@ Object.assign(ZotMeasurePlugin, {
           "position:absolute;inset:0;width:100%;height:100%;z-index:200;" +
           "overflow:visible;user-select:none;-moz-user-select:none;";
 
-        const pos = session.viewerWin.getComputedStyle?.(pageEl)?.position;
+        const pos = p.viewerWin.getComputedStyle?.(pageEl)?.position;
         if (!pos || pos === "static") {
           pageEl.style.position = "relative";
         }
         pageEl.appendChild(svg);
         this.bindOverlayEvents(session, pageIndex, pageEl, svg);
         entry = { pageEl, svg, staticLayer: null, draftLayer: null };
-        session.overlays.set(pageIndex, entry);
+        p.overlays.set(pageIndex, entry);
         isNew = true;
       }
 
       const { pageWidth, pageHeight, scale } = this.getPageMetrics(
         session,
         pageIndex,
-        pageEl
+        pageEl,
+        p
       );
       const metricsChanged =
         isNew ||
@@ -842,32 +1255,44 @@ Object.assign(ZotMeasurePlugin, {
         pageEl.appendChild(entry.svg);
       }
     }
-    this.syncInteractionState(session);
 
-    for (const [idx, entry] of Array.from(session.overlays.entries())) {
+    for (const [idx, entry] of Array.from(p.overlays.entries())) {
       if (!seen.has(idx)) {
         try {
           entry.svg.remove();
         } catch (_) {
           // Ignore
         }
-        session.overlays.delete(idx);
+        p.overlays.delete(idx);
       }
     }
 
     if (forceRender) {
-      this.renderAllOverlays(session);
+      for (const pageIndex of p.overlays.keys()) {
+        this.renderPanePageOverlay(session, p, pageIndex);
+      }
     } else {
       for (const pageIndex of changedPages) {
-        this.renderPageOverlay(session, pageIndex);
+        this.renderPanePageOverlay(session, p, pageIndex);
       }
     }
   },
 
-  renderAllOverlays(session) {
-    for (const pageIndex of session.overlays.keys()) {
-      this.renderPageOverlay(session, pageIndex);
+  syncPageOverlays(session, { forceRender = false } = {}) {
+    this.syncSecondaryPane(session);
+    for (const p of this.getAllPanes(session)) {
+      this.syncPaneOverlays(session, p, { forceRender });
     }
+    this.syncInteractionState(session);
+  },
+
+  renderAllOverlays(session) {
+    for (const p of this.getAllPanes(session)) {
+      for (const pageIndex of p.overlays.keys()) {
+        this.renderPanePageOverlay(session, p, pageIndex);
+      }
+    }
+    this.syncSiblingSessions?.(session);
   },
 
   formatMeasurementLabelLines(m, info, config = {}) {
@@ -915,13 +1340,25 @@ Object.assign(ZotMeasurePlugin, {
     return [raw];
   },
 
-  renderPageOverlay(session, pageIndex, { draftOnly = false } = {}) {
-    const entry = session.overlays.get(pageIndex);
+  renderPageOverlay(session, pageIndex, { draftOnly = false, skipSiblings = false } = {}) {
+    for (const p of this.getAllPanes(session)) {
+      if (p.overlays.has(pageIndex)) {
+        this.renderPanePageOverlay(session, p, pageIndex, { draftOnly });
+      }
+    }
+    if (!draftOnly && !skipSiblings) {
+      this.syncSiblingSessions?.(session, pageIndex);
+    }
+  },
+
+  renderPanePageOverlay(session, pane, pageIndex, { draftOnly = false } = {}) {
+    const p = pane || session;
+    const entry = p.overlays.get(pageIndex);
     if (!entry || !entry.svg) return;
     const { svg, pageEl } = entry;
-    const doc = session.viewerDoc;
+    const doc = p.viewerDoc;
     const config = this.getConfig();
-    const { viewport, pageHeight, scale } = this.getPageMetrics(session, pageIndex, pageEl);
+    const { viewport, pageHeight, scale } = this.getPageMetrics(session, pageIndex, pageEl, p);
     const inv = 1 / Math.max(0.35, scale);
     const strokeW = config.lineWidth * inv;
     const rDot = Math.max(2.6, config.lineWidth * 1.6) * inv;
@@ -1094,12 +1531,6 @@ Object.assign(ZotMeasurePlugin, {
     const showMarkers = displayMode !== "off";
     const showLabels = displayMode === "all";
     const isSmartMode = displayMode === "smart";
-
-    const anyToolActive = Boolean(
-      session.tool ||
-      session.cursorMenuMode === "calibrate" ||
-      session.cursorMenuMode === "measure"
-    );
     const nowMs = Date.now();
 
     for (const plot of pagePlots) {
@@ -1114,25 +1545,29 @@ Object.assign(ZotMeasurePlugin, {
       const bounds = { bx, by, bw, bh };
 
       const showBorder =
-        !isSmartMode ||
         isFlashing ||
-        session.tool === "area" ||
-        (anyToolActive && (isActivePlot || plot.id === session.hoveredPlotId)) ||
-        plot.id === session.hoveredPlotId ||
-        Boolean(session.dragState && session.dragState.target?.plotId === plot.id);
+        (displayMode !== "off" && (
+          !isSmartMode ||
+          isActivePlot ||
+          session.tool === "area" ||
+          plot.id === session.hoveredPlotId ||
+          Boolean(session.dragState && session.dragState.target?.plotId === plot.id)
+        ));
       if (showBorder) {
         svgEl("rect", {
           x: bx, y: by, width: bw, height: bh, fill: "none", stroke: borderColor,
-          "stroke-width": (isFlashing ? 2.8 : isActivePlot ? 1.4 : 1.0) * inv,
-          "stroke-opacity": isFlashing ? 0.95 : isActivePlot ? 0.72 : 0.45,
-          "stroke-dasharray": !isActivePlot && !isFlashing ? `${6 * inv},${4 * inv}` : null
+          "stroke-width": (isFlashing ? 2.8 : isActivePlot ? 1.8 : 1.0) * inv,
+          "stroke-opacity": isFlashing ? 0.95 : isActivePlot ? 0.85 : 0.45,
+          "stroke-dasharray": isFlashing ? null : `${6 * inv},${4 * inv}`
         });
       }
 
       const statusTag = plot.dirty
         ? (plot.measurements.length ? `${plot.measurements.length}m*` : "unsaved")
         : `${plot.measurements.length}m ✓`;
-      drawLabel(bx, by, `${plot.label} [${statusTag}]`, borderColor, "start", isActivePlot ? 1 : 0.85, plot.id);
+      const isLinked = Boolean(plot.axisLinks && (plot.axisLinks.x || plot.axisLinks.y));
+      const syncTag = session.syncSampleActive && isLinked ? " · SYNC ON" : "";
+      drawLabel(bx, by, `${plot.label} [${statusTag}${syncTag}]`, borderColor, "start", isActivePlot ? 1 : 0.85, plot.id);
 
       if (!showMarkers) continue;
 
@@ -1176,17 +1611,41 @@ Object.assign(ZotMeasurePlugin, {
             ["A", "B", "C"].forEach((lbl, idx) => drawLabel(sPts[idx][0], sPts[idx][1], lbl, CALIB_EXTRA_COLORS.ternary, "middle", opacity, null, bounds));
           }
         }
+        if (cal.baseline?.points?.length >= 2) {
+          const sPts = drawPolylineShape(cal.baseline.points, CALIB_EXTRA_COLORS.baseline, true, opacity);
+          if (showLabels) {
+            const mid = Math.floor(sPts.length / 2);
+            const prev = Math.max(0, mid - 1);
+            drawLabel((sPts[mid][0] + sPts[prev][0]) / 2, (sPts[mid][1] + sPts[prev][1]) / 2 - 4 * inv, "Baseline", CALIB_EXTRA_COLORS.baseline, "middle", opacity, null, bounds);
+          }
+        }
       }
 
-      const lastMeas = isActivePlot && plot.measurements.length ? plot.measurements[plot.measurements.length - 1] : null;
+      const isDrawingMeasTool = Boolean(
+        session.tool && ["line", "polyline", "point", "angle", "circle"].includes(session.tool)
+      );
+      const lastMeas =
+        isActivePlot && isDrawingMeasTool && plot.measurements.length
+          ? plot.measurements[plot.measurements.length - 1]
+          : null;
+      const selectedMeasIndices = new Set();
+      if (session.tool === "select") {
+        const selList = this.getSelectedTargets ? this.getSelectedTargets(session) : (session.selectedTarget ? [session.selectedTarget] : []);
+        for (const t of selList) {
+          if (t && t.plotId === plot.id && (t.kind === "meas" || t.kind === "measEdge")) {
+            selectedMeasIndices.add(t.measIndex);
+          }
+        }
+      }
       const hasMultiSeries = Array.isArray(plot.series) && plot.series.length > 1;
       const defaultSid = plot.series?.[0]?.id || 1;
       const activeSid = Number(plot.activeSeriesId) || defaultSid;
       const placedLabelRects = [];
 
-      for (const m of plot.measurements) {
+      for (let mi = 0; mi < plot.measurements.length; mi++) {
+        const m = plot.measurements[mi];
         const info = this.computeMeasurementInfo(m, cal, config, plot);
-        const showThisLabel = showLabels || (isSmartMode && m === lastMeas);
+        const showThisLabel = showLabels || (isSmartMode && (m === lastMeas || selectedMeasIndices.has(mi)));
         const labelLines = showThisLabel ? this.formatMeasurementLabelLines(m, info, config) : null;
         if (m.type === "point") {
           const isActiveSeries = !hasMultiSeries || (Number(m.seriesId) || defaultSid) === activeSid;
@@ -1250,32 +1709,37 @@ Object.assign(ZotMeasurePlugin, {
       }
     }
 
-    if (session.tool === "select" && session.selectedTarget) {
-      const t = session.selectedTarget;
-      const spPlot = session.plots.find((p) => p.id === t.plotId && p.pageIndex === pageIndex);
-      if (t.kind === "measEdge") {
-        const m = spPlot?.measurements?.[t.measIndex];
-        if (m?.points?.length >= 2) {
-          const pts = this.getClosedPolylinePoints(m.points, this.isPolylineClosed(m));
-          const sPts = pts.map(toSvg).map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-          svgEl("polyline", {
-            points: sPts,
-            fill: "none",
-            stroke: "#facc15",
-            "stroke-width": Math.max(2.6 * inv, strokeW * 1.8),
-            "stroke-linecap": "round",
-            "stroke-linejoin": "round",
-            opacity: 0.55
-          });
-        }
-      } else {
-        const selPt = spPlot ? this.getEditableTargetPoint(spPlot, t) : null;
-        if (selPt) {
-          const [sx, sy] = toSvg(selPt);
-          svgEl("circle", {
-            cx: sx, cy: sy, r: rDot * 2.4, fill: "rgba(250, 204, 21, 0.22)",
-            stroke: "#facc15", "stroke-width": Math.max(1.8 * inv, strokeW)
-          });
+    if (session.tool === "select") {
+      const targets = this.getSelectedTargets ? this.getSelectedTargets(session) : (session.selectedTarget ? [session.selectedTarget] : []);
+      const isMulti = targets.length > 1;
+      for (const t of targets) {
+        if (!t) continue;
+        const spPlot = session.plots.find((p) => p.id === t.plotId && p.pageIndex === pageIndex);
+        if (!spPlot) continue;
+        if (t.kind === "measEdge" || (isMulti && t.kind === "meas" && spPlot.measurements?.[t.measIndex]?.points?.length >= 2)) {
+          const m = spPlot.measurements?.[t.measIndex];
+          if (m?.points?.length >= 2) {
+            const pts = this.getClosedPolylinePoints(m.points, this.isPolylineClosed(m));
+            const sPts = pts.map(toSvg).map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+            svgEl("polyline", {
+              points: sPts,
+              fill: "none",
+              stroke: "#facc15",
+              "stroke-width": Math.max(2.6 * inv, strokeW * 1.8),
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round",
+              opacity: 0.55
+            });
+          }
+        } else {
+          const selPt = this.getEditableTargetPoint(spPlot, t);
+          if (selPt) {
+            const [sx, sy] = toSvg(selPt);
+            svgEl("circle", {
+              cx: sx, cy: sy, r: rDot * 2.4, fill: "rgba(250, 204, 21, 0.22)",
+              stroke: "#facc15", "stroke-width": Math.max(1.8 * inv, strokeW)
+            });
+          }
         }
       }
     }
@@ -1349,7 +1813,33 @@ Object.assign(ZotMeasurePlugin, {
           x1: cx, y1: by, x2: cx, y2: by + bh,
           stroke: config.calibXColor, "stroke-width": 1 * inv, "stroke-dasharray": dash, opacity: 0.65
         });
-        if (session.linkedGuidesActive !== false && hPlot.axisLinks) {
+        const dp = config.decimalPlaces;
+        const cal = hPlot.calibration;
+        const yPref = session.activeYAxis === "y2" && cal?.y2Axis ? "y2" : "y1";
+        if (cal?.polar || cal?.ternary) {
+          const txt = this.formatCursorReadout(session.hoverPt, cal, config, yPref);
+          drawLabel(cx, cy - 8 * inv, txt, config.lineColor || "#2ea8e5", "middle", 0.94);
+        } else if (cal?.scaleBar && !cal?.xAxis && !cal?.yAxis && !cal?.homography?.H) {
+          const k = cal.scaleBar.unitsPerPt;
+          const u = cal.scaleBar.unit ? ` ${cal.scaleBar.unit}` : "";
+          const dx = (session.hoverPt[0] - cal.scaleBar.p1[0]) * k;
+          const dy = (session.hoverPt[1] - cal.scaleBar.p1[1]) * k;
+          drawLabel(cx, by + bh + 10 * inv, `X=${this.fmtNum(dx, dp)}${u}`, config.calibXColor, "middle", 0.92);
+          drawLabel(bx + 2 * inv, cy, `Y=${this.fmtNum(dy, dp)}${u}`, config.calibYColor, "start", 0.92);
+        } else {
+          const m = this.mapPointToPlotXY(session.hoverPt, cal, yPref);
+          if (Number.isFinite(m.x)) {
+            const xLbl = m.xUnit ? `X=${this.fmtNum(m.x, dp)} ${m.xUnit}` : `X=${this.fmtNum(m.x, dp)}`;
+            drawLabel(cx, by + bh + 10 * inv, xLbl, config.calibXColor, "middle", 0.92);
+          }
+          if (Number.isFinite(m.y)) {
+            const yTag = yPref === "y2" ? "Y2" : "Y";
+            const yCol = yPref === "y2" ? CALIB_EXTRA_COLORS.y2Axis : config.calibYColor;
+            const yLbl = m.yUnit ? `${yTag}=${this.fmtNum(m.y, dp)} ${m.yUnit}` : `${yTag}=${this.fmtNum(m.y, dp)}`;
+            drawLabel(bx + 2 * inv, cy, yLbl, yCol, "start", 0.92);
+          }
+        }
+        if (session.linkedGuidesActive && hPlot.axisLinks) {
           const projections = this.computeLinkedAxisProjections(
             session,
             hPlot,
@@ -1453,11 +1943,15 @@ Object.assign(ZotMeasurePlugin, {
       calibY2: CALIB_EXTRA_COLORS.y2Axis,
       calibHomography: CALIB_EXTRA_COLORS.homography,
       calibPolar: CALIB_EXTRA_COLORS.polar,
-      calibTernary: CALIB_EXTRA_COLORS.ternary
+      calibTernary: CALIB_EXTRA_COLORS.ternary,
+      calibBaseline: CALIB_EXTRA_COLORS.baseline
     };
     const color = toolColors[tool] || config.lineColor;
     const isSnapClose = Boolean(tool === "polyline" && session.draft.snappingToClose && session.draft.points.length >= 3);
-    const sPts = drawPolylineShape(pts, isSnapClose ? "#22c55e" : color, true, 1, isSnapClose);
+    const drawPts = session.draft.locked && (tool === "calibHomography" || tool === "calibTernary") && pts.length >= 3
+      ? [...pts, pts[0]]
+      : pts;
+    const sPts = drawPolylineShape(drawPts, isSnapClose ? "#22c55e" : color, true, 1, isSnapClose);
 
     if (tool === "angle" && sPts.length >= 3) {
       drawAngleArc(sPts[0], sPts[1], sPts[2], CALIB_EXTRA_COLORS.y2Axis, 1);

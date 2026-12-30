@@ -1,6 +1,6 @@
 ﻿Plot,Page,Series,PointID,YAxis,X,Y,XUnit,YUnit,PolarR,PolarTheta,PolarThetaUnit,TernA,TernB,TernC
-Cal 1 - Scale Bar,1,Nuclei,1,y1,40,200,pt,pt,,,,,,
-Cal 1 - Scale Bar,1,Membrane,2,y1,82,172,pt,pt,,,,,,
+Cal 1 - Scale Bar,1,Nuclei,1,y1,82,246,pt,pt,,,,,,
+Cal 1 - Scale Bar,1,Membrane,2,y1,124,218,pt,pt,,,,,,
 Cal 2 - Linear XY,2,Control,1,y1,1,60,s,V,,,,,,
 Cal 2 - Linear XY,2,Control,2,y1,2,80,s,V,,,,,,
 Cal 3 - Log10 XY,3,Bode_Mag,1,y1,1.585,99.118,Hz,mV,,,,,,

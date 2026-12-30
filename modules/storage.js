@@ -41,7 +41,7 @@ Object.assign(ZotMeasurePlugin, {
   },
 
   getPluginVersion() {
-    return typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.8.0";
+    return typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.9.0";
   },
 
   createEmptyStore() {
@@ -65,6 +65,8 @@ Object.assign(ZotMeasurePlugin, {
       .replace(/&gt;/g, ">")
       .replace(/&quot;/g, '"')
       .replace(/&#39;/g, "'")
+      .replace(/&#x27;/gi, "'")
+      .replace(/&apos;/g, "'")
       .replace(/&amp;/g, "&");
   },
 
@@ -135,6 +137,11 @@ Object.assign(ZotMeasurePlugin, {
     }
     if (plot.calibration?.ternary) {
       cal.ternary = plot.calibration.ternary;
+    }
+    if (Array.isArray(plot.calibration?.baseline?.points) && plot.calibration.baseline.points.length >= 2) {
+      cal.baseline = {
+        points: plot.calibration.baseline.points.map((pt) => [r2(pt[0]), r2(pt[1])])
+      };
     }
     this.ensurePlotSeries(plot);
     const rectPdf = Array.isArray(plot.rectPdf) && plot.rectPdf.length >= 4
@@ -325,6 +332,16 @@ Object.assign(ZotMeasurePlugin, {
         warn(`${plotName}: dropped invalid ternary calibration`);
       }
     }
+    const base = data.cal?.baseline;
+    if (base) {
+      const rawPts = Array.isArray(base.points) ? base.points : null;
+      const pts = rawPts ? toFinitePts(rawPts, rawPts.length) : null;
+      if (pts && pts.length >= 2) {
+        cal.baseline = { points: pts };
+      } else {
+        warn(`${plotName}: dropped invalid baseline calibration`);
+      }
+    }
 
     const tmpPlot = {
       series: Array.isArray(data.series) && data.series.length ? data.series : null,
@@ -432,10 +449,16 @@ Object.assign(ZotMeasurePlugin, {
 
   extractStoreNoteEnvelope(html) {
     if (!html || typeof html !== "string") return null;
-    const codeRegex = /<code[^>]*>([\s\S]*?)<\/code>/gi;
-    let match;
-    while ((match = codeRegex.exec(html)) !== null) {
-      const raw = this.unescapeHTML(match[1]).trim();
+    const candidates = [];
+    for (const regex of [/<code[^>]*>([\s\S]*?)<\/code>/gi, /<pre[^>]*>([\s\S]*?)<\/pre>/gi]) {
+      let match;
+      while ((match = regex.exec(html)) !== null) {
+        candidates.push(match[1]);
+      }
+    }
+    for (const snippet of candidates) {
+      const stripped = snippet.replace(/<[^>]+>/g, "");
+      const raw = this.unescapeHTML(stripped).trim();
       if (!raw.startsWith("{") || !raw.endsWith("}")) continue;
       try {
         const parsed = JSON.parse(raw);
@@ -539,7 +562,7 @@ Object.assign(ZotMeasurePlugin, {
     try {
       const notes = await Zotero.Items.getAsync(noteIDs);
       for (const note of Array.isArray(notes) ? notes : [notes]) {
-        if (!note || typeof note.getNote !== "function") continue;
+        if (!note || note.deleted || typeof note.getNote !== "function") continue;
         if (this.extractStoreNoteEnvelope(note.getNote()) !== null) {
           return note;
         }
@@ -557,7 +580,7 @@ Object.assign(ZotMeasurePlugin, {
     try {
       const notes = await Zotero.Items.getAsync(noteIDs);
       for (const note of Array.isArray(notes) ? notes : [notes]) {
-        if (!note || typeof note.hasTag !== "function") continue;
+        if (!note || note.deleted || typeof note.hasTag !== "function") continue;
         if (note.hasTag(this.STORE_NOTE_TAG)) return note;
       }
     } catch (err) {
@@ -603,84 +626,99 @@ Object.assign(ZotMeasurePlugin, {
     return res.plotMap;
   },
 
+  withStoreNoteLock(parentKey, fn) {
+    if (!this._storeNoteLocks) this._storeNoteLocks = new Map();
+    const key = String(parentKey ?? "default");
+    const prev = this._storeNoteLocks.get(key) || Promise.resolve();
+    const run = prev.catch(() => {}).then(fn);
+    this._storeNoteLocks.set(key, run);
+    return run.finally(() => {
+      if (this._storeNoteLocks.get(key) === run) {
+        this._storeNoteLocks.delete(key);
+      }
+    });
+  },
+
   async upsertPlotsInStoreNote(attachment, updatesByKey = {}, removeKeys = [], { forceRepair = false } = {}) {
     const parent = await this.getParentRegularItem(attachment);
     if (!parent) return { ok: false, reason: "standalone" };
-    let note = await this.findStoreNoteForParent(parent);
-    let parsedStore = null;
-    if (!note) {
-      const corruptNote = await this.findTaggedStoreNote(parent);
-      if (corruptNote) {
-        if (!forceRepair) {
-          return { ok: false, reason: "corrupt_store", note: corruptNote };
+    return this.withStoreNoteLock(parent.id ?? parent.key ?? "default", async () => {
+      let note = await this.findStoreNoteForParent(parent);
+      let parsedStore = null;
+      if (!note) {
+        const corruptNote = await this.findTaggedStoreNote(parent);
+        if (corruptNote) {
+          if (!forceRepair) {
+            return { ok: false, reason: "corrupt_store", note: corruptNote };
+          }
+          note = corruptNote;
+          parsedStore = this.createEmptyStore();
         }
-        note = corruptNote;
-        parsedStore = this.createEmptyStore();
+      } else {
+        parsedStore = this.extractStoreNoteEnvelope(note.getNote());
+        if (parsedStore?.checksumMismatch && !forceRepair) {
+          return { ok: false, reason: "checksum_mismatch", note };
+        }
       }
-    } else {
-      parsedStore = this.extractStoreNoteEnvelope(note.getNote());
-      if (parsedStore?.checksumMismatch && !forceRepair) {
-        return { ok: false, reason: "checksum_mismatch", note };
-      }
-    }
-    const store = parsedStore || this.createEmptyStore();
-    store.pluginId = this.getPluginId();
-    store.pluginVersion = this.getPluginVersion();
-    store.updatedAt = Date.now();
-    const attKey = attachment.key;
-    if (!attKey) return { ok: false, reason: "no_key" };
-    if (!store.attachments[attKey]) store.attachments[attKey] = Object.create(null);
-    const map = store.attachments[attKey];
+      const store = parsedStore || this.createEmptyStore();
+      store.pluginId = this.getPluginId();
+      store.pluginVersion = this.getPluginVersion();
+      store.updatedAt = Date.now();
+      const attKey = attachment.key;
+      if (!attKey) return { ok: false, reason: "no_key" };
+      if (!store.attachments[attKey]) store.attachments[attKey] = Object.create(null);
+      const map = store.attachments[attKey];
 
-    for (const rk of removeKeys) {
-      if (rk && Object.prototype.hasOwnProperty.call(map, rk)) {
-        delete map[rk];
+      for (const rk of removeKeys) {
+        if (rk && Object.prototype.hasOwnProperty.call(map, rk)) {
+          delete map[rk];
+        }
       }
-    }
-    const maxAllowedTs = Date.now() + this.MAX_FUTURE_CLOCK_SKEW_MS;
-    for (const [k, entry] of Object.entries(updatesByKey)) {
-      if (!this.isSafeObjectKey(k)) continue;
-      const existing = map[k];
-      const existingTs = Number(existing?.updatedAt);
-      const incomingTs = Number(entry?.updatedAt || 0);
-      if (
-        existing &&
-        Number.isFinite(existingTs) &&
-        existingTs > 0 &&
-        existingTs <= maxAllowedTs &&
-        existingTs > incomingTs
-      ) {
-        continue;
+      const maxAllowedTs = Date.now() + this.MAX_FUTURE_CLOCK_SKEW_MS;
+      for (const [k, entry] of Object.entries(updatesByKey)) {
+        if (!this.isSafeObjectKey(k)) continue;
+        const existing = map[k];
+        const existingTs = Number(existing?.updatedAt);
+        const incomingTs = Number(entry?.updatedAt || 0);
+        if (
+          existing &&
+          Number.isFinite(existingTs) &&
+          existingTs > 0 &&
+          existingTs <= maxAllowedTs &&
+          existingTs > incomingTs
+        ) {
+          continue;
+        }
+        map[k] = entry;
       }
-      map[k] = entry;
-    }
-    if (!Object.keys(map).length) {
-      delete store.attachments[attKey];
-    }
+      if (!Object.keys(map).length) {
+        delete store.attachments[attKey];
+      }
 
-    if (!Object.keys(store.attachments).length) {
-      if (note && typeof note.eraseTx === "function") {
-        await note.eraseTx();
-        return { ok: true, note: null };
+      if (!Object.keys(store.attachments).length) {
+        if (note && typeof note.eraseTx === "function") {
+          await note.eraseTx();
+          return { ok: true, note: null };
+        }
+        if (!note) return { ok: true, note: null };
       }
-      if (!note) return { ok: true, note: null };
-    }
 
-    const html = this.buildStoreNoteHTML(store);
-    if (html.length > this.MAX_STORE_NOTE_CHARS) {
-      return { ok: false, reason: "size_limit", length: html.length };
-    }
-    if (!note) {
-      note = new Zotero.Item("note");
-      note.libraryID = attachment.libraryID;
-      note.parentID = parent.id;
-    }
-    note.setNote(html);
-    if (typeof note.addTag === "function" && !note.hasTag?.(this.STORE_NOTE_TAG)) {
-      note.addTag(this.STORE_NOTE_TAG, 0);
-    }
-    await note.saveTx();
-    return { ok: true, note };
+      const html = this.buildStoreNoteHTML(store);
+      if (html.length > this.MAX_STORE_NOTE_CHARS) {
+        return { ok: false, reason: "size_limit", length: html.length };
+      }
+      if (!note) {
+        note = new Zotero.Item("note");
+        note.libraryID = attachment.libraryID;
+        note.parentID = parent.id;
+      }
+      note.setNote(html);
+      if (typeof note.addTag === "function" && !note.hasTag?.(this.STORE_NOTE_TAG)) {
+        note.addTag(this.STORE_NOTE_TAG, 0);
+      }
+      await note.saveTx();
+      return { ok: true, note };
+    });
   },
 
   async deleteZoteroAnnotationsByKeys(reader, keys) {
@@ -801,6 +839,9 @@ Object.assign(ZotMeasurePlugin, {
     }
     if (!entries.length) return;
 
+    const sessionDeletes = new Map();
+    const closedDeletes = new Map();
+
     for (const { key, parentItem, libraryID } of entries) {
       let handledInSession = false;
       for (const session of Array.from(this.allSessions || [])) {
@@ -808,16 +849,14 @@ Object.assign(ZotMeasurePlugin, {
         if (!plot) continue;
         handledInSession = true;
         if (event === "delete") {
-          await this.removePlotsFromStoreNote(session.reader, [key]);
-          const pageIndex = plot.pageIndex;
-          const label = plot.label;
-          session.plots = session.plots.filter((p) => p.id !== plot.id);
-          if (session.activePlotId === plot.id) {
-            const samePage = session.plots.find((p) => p.pageIndex === pageIndex);
-            session.activePlotId = (samePage || session.plots[session.plots.length - 1] || null)?.id ?? null;
+          let batch = sessionDeletes.get(session);
+          if (!batch) {
+            batch = { keys: [], plotIds: new Set(), labels: [], pageIndex: plot.pageIndex };
+            sessionDeletes.set(session, batch);
           }
-          this.renderAllOverlays(session);
-          this.updateHUD(session, `Removed ${label} (annotation deleted)`);
+          batch.keys.push(key);
+          batch.plotIds.add(plot.id);
+          batch.labels.push(plot.label);
         } else {
           // Trash-aware: keep store entry so user can restore cleanly
           plot.savedAreaKey = null;
@@ -828,18 +867,57 @@ Object.assign(ZotMeasurePlugin, {
         }
       }
       if (!handledInSession && event === "delete" && parentItem) {
-        try {
-          let att = null;
-          if (typeof parentItem === "number" && Zotero.Items?.getAsync) {
-            att = await Zotero.Items.getAsync(parentItem);
-          } else if (typeof parentItem === "string" && libraryID && Zotero.Items?.getByLibraryAndKeyAsync) {
-            att = await Zotero.Items.getByLibraryAndKeyAsync(libraryID, parentItem);
-          }
-          if (att?.isPDFAttachment?.() && att.library?.editable) {
-            await this.upsertPlotsInStoreNote(att, {}, [key]);
-          }
-        } catch (_) {}
+        const pKey = `${libraryID || ""}:${parentItem}`;
+        let group = closedDeletes.get(pKey);
+        if (!group) {
+          group = { parentItem, libraryID, keys: [] };
+          closedDeletes.set(pKey, group);
+        }
+        group.keys.push(key);
       }
+    }
+
+    const removedDocStates = new Set();
+    for (const [session, batch] of sessionDeletes.entries()) {
+      const uniqueKeys = Array.from(new Set(batch.keys));
+      const stateKey = session._docState || session;
+      if (uniqueKeys.length && !removedDocStates.has(stateKey)) {
+        removedDocStates.add(stateKey);
+        this.pushHistory?.(session, "Delete Annotation", { deletedKeys: uniqueKeys });
+        await this.removePlotsFromStoreNote(session.reader, uniqueKeys);
+      }
+      session.plots = session.plots.filter((p) => !batch.plotIds.has(p.id));
+      session.draft = null;
+      this.clearSelection?.(session);
+      if (!session.plots.length) {
+        session.activePlotId = null;
+        session.tool = "area";
+      } else if (batch.plotIds.has(session.activePlotId)) {
+        const samePage = session.plots.find((p) => p.pageIndex === batch.pageIndex);
+        session.activePlotId = (samePage || session.plots[session.plots.length - 1] || null)?.id ?? null;
+      }
+      this.renderAllOverlays(session);
+      const summary = batch.labels.length === 1
+        ? `Removed ${batch.labels[0]} — click Undo or press Ctrl+Z to restore`
+        : `Removed ${batch.labels.length} plots — click Undo or press Ctrl+Z to restore`;
+      if (session.active) this.showToast?.(summary, 4000);
+      this.updateHUD(session, summary);
+    }
+
+    for (const { parentItem, libraryID, keys } of closedDeletes.values()) {
+      const uniqueKeys = Array.from(new Set(keys));
+      if (!uniqueKeys.length) continue;
+      try {
+        let att = null;
+        if (typeof parentItem === "number" && Zotero.Items?.getAsync) {
+          att = await Zotero.Items.getAsync(parentItem);
+        } else if (typeof parentItem === "string" && libraryID && Zotero.Items?.getByLibraryAndKeyAsync) {
+          att = await Zotero.Items.getByLibraryAndKeyAsync(libraryID, parentItem);
+        }
+        if (att?.isPDFAttachment?.() && att.library?.editable) {
+          await this.upsertPlotsInStoreNote(att, {}, uniqueKeys);
+        }
+      } catch (_) {}
     }
   },
 
@@ -1151,6 +1229,125 @@ Object.assign(ZotMeasurePlugin, {
     return plot;
   },
 
+  normalizeExportPlotToPayload(rawPlot) {
+    if (!rawPlot || typeof rawPlot !== "object" || Array.isArray(rawPlot)) return null;
+    const hasOverride =
+      rawPlot.measurements !== undefined ||
+      rawPlot.calibration !== undefined ||
+      (rawPlot.pageIndex == null && rawPlot.page != null);
+    if (
+      rawPlot.format === this.PLOT_PAYLOAD_FORMAT &&
+      (rawPlot.m !== undefined || rawPlot.cal !== undefined) &&
+      !hasOverride
+    ) {
+      return rawPlot;
+    }
+    let pageIndex = null;
+    if (rawPlot.pageIndex != null && rawPlot.pageIndex !== "" && Number.isFinite(Number(rawPlot.pageIndex))) {
+      pageIndex = Math.max(0, Number(rawPlot.pageIndex));
+    } else if (rawPlot.page != null && rawPlot.page !== "" && Number.isFinite(Number(rawPlot.page))) {
+      pageIndex = Math.max(0, Number(rawPlot.page) - 1);
+    }
+    const m = Array.isArray(rawPlot.m)
+      ? rawPlot.m
+      : Array.isArray(rawPlot.measurements)
+        ? rawPlot.measurements.map((item) => {
+            if (!item || typeof item !== "object") return null;
+            const entry = {
+              id: item.id,
+              t: item.type || item.t,
+              pts: item.points || item.pts
+            };
+            if (item.seriesId != null) entry.sid = item.seriesId;
+            else if (item.sid != null) entry.sid = item.sid;
+            if (item.closed || item.c === 1) entry.c = 1;
+            if (item.yAxis === "y2" || item.y2 === 1) entry.y2 = 1;
+            return entry;
+          })
+        : [];
+    const payload = {
+      pageIndex,
+      rectPdf: rawPlot.rectPdf,
+      label: rawPlot.label,
+      note: rawPlot.note,
+      cal: rawPlot.cal || rawPlot.calibration || {},
+      series: rawPlot.series,
+      activeSeriesId: rawPlot.activeSeriesId,
+      m
+    };
+    if (rawPlot.axisLinks && typeof rawPlot.axisLinks === "object") {
+      payload.axisLinks = rawPlot.axisLinks;
+    }
+    return payload;
+  },
+
+  parseImportedJSONPlots(rawData, { attachmentKey = null, config = {}, warnings = null } = {}) {
+    const warn = (msg) => {
+      if (Array.isArray(warnings)) warnings.push(msg);
+    };
+    const candidates = [];
+    let format = "unknown";
+
+    if (Array.isArray(rawData)) {
+      format = "array";
+      candidates.push(...rawData);
+    } else if (rawData && typeof rawData === "object") {
+      format = typeof rawData.format === "string" ? rawData.format : "unknown";
+      if (
+        rawData.format === this.STORE_NOTE_FORMAT &&
+        rawData.attachments &&
+        typeof rawData.attachments === "object" &&
+        !Array.isArray(rawData.attachments)
+      ) {
+        const ownBucket =
+          attachmentKey &&
+          this.isSafeObjectKey(attachmentKey) &&
+          rawData.attachments[attachmentKey] &&
+          typeof rawData.attachments[attachmentKey] === "object" &&
+          !Array.isArray(rawData.attachments[attachmentKey])
+            ? rawData.attachments[attachmentKey]
+            : null;
+        if (ownBucket && Object.keys(ownBucket).length > 0) {
+          for (const [annKey, entry] of Object.entries(ownBucket)) {
+            if (this.isSafeObjectKey(annKey)) candidates.push(entry);
+          }
+        } else {
+          for (const [attKey, bucket] of Object.entries(rawData.attachments)) {
+            if (!this.isSafeObjectKey(attKey) || !bucket || typeof bucket !== "object" || Array.isArray(bucket)) {
+              continue;
+            }
+            for (const [annKey, entry] of Object.entries(bucket)) {
+              if (this.isSafeObjectKey(annKey)) candidates.push(entry);
+            }
+          }
+        }
+      } else if (Array.isArray(rawData.plots)) {
+        candidates.push(...rawData.plots);
+      } else if (rawData.format === this.PLOT_PAYLOAD_FORMAT) {
+        candidates.push(rawData);
+      }
+    }
+
+    const plots = [];
+    for (const rawPlot of candidates) {
+      const normalized = this.normalizeExportPlotToPayload(rawPlot);
+      if (!normalized) {
+        warn("Skipped invalid plot entry in JSON");
+        continue;
+      }
+      const hydrated = this.hydratePlotPayload(normalized, {
+        savedAreaKey: null,
+        config,
+        warnings
+      });
+      if (hydrated) {
+        hydrated.savedAreaKey = null;
+        plots.push(hydrated);
+      }
+    }
+    return { plots, format };
+  },
+
   async importPlotsFromZotero(reader, { showToast = true, silentIfNone = false } = {}) {
     const session = this.sessions.get(reader);
     if (!session) return 0;
@@ -1248,7 +1445,7 @@ Object.assign(ZotMeasurePlugin, {
       const onCurPage = session.plots.find((p) => p.pageIndex === curPage);
       if (!this.getActivePlot(session)) {
         session.activePlotId = (onCurPage || session.plots[0]).id;
-        if (session.tool === "area") session.tool = "line";
+        if (session.tool === "area" && !session.draft) session.tool = null;
       }
       this.syncPageOverlays(session, { forceRender: true });
       const recNote = recoveredPlots > 0 ? ` (${recoveredPlots} recovered from data note — Save to restore annotations)` : "";
@@ -1270,6 +1467,107 @@ Object.assign(ZotMeasurePlugin, {
     }
 
     return importedPlots;
+  },
+
+  async importPlotsFromJSONFile(reader) {
+    const session = this.sessions.get(reader);
+    if (!session) return 0;
+
+    const attachment = await this.resolveAttachmentForReader(reader);
+    if (!attachment) return 0;
+    if (!attachment.library?.editable) {
+      this.showToast("This PDF library is read-only.", 3000);
+      return 0;
+    }
+
+    const filePath = await this.pickOpenFile("json", "JSON Data");
+    if (!filePath) return 0;
+
+    let rawText = "";
+    let parsedJson = null;
+    try {
+      rawText = await Zotero.File.getContentsAsync(filePath);
+      parsedJson = JSON.parse(rawText);
+    } catch (err) {
+      this.showToast(`Failed to read JSON file: ${err?.message || err}`, 4000);
+      return 0;
+    }
+
+    const config = this.getConfig();
+    const warnings = [];
+    const { plots: parsedPlots } = this.parseImportedJSONPlots(parsedJson, {
+      attachmentKey: attachment.key || null,
+      config,
+      warnings
+    });
+    if (!parsedPlots.length) {
+      this.showToast("No valid ZotMeasure plots found in the selected JSON file.", 3500);
+      return 0;
+    }
+
+    const existingGroupIds = new Set();
+    for (const p of session.plots || []) {
+      for (const axisKey of ["x", "y"]) {
+        const gid = p?.axisLinks?.[axisKey]?.groupId;
+        if (gid) existingGroupIds.add(gid);
+      }
+    }
+    const groupRemap = new Map();
+    const stamp = Date.now();
+    const addedPlots = [];
+    for (const parsed of parsedPlots) {
+      if (parsed.axisLinks) {
+        for (const axisKey of ["x", "y"]) {
+          const link = parsed.axisLinks[axisKey];
+          if (!link?.groupId || !existingGroupIds.has(link.groupId)) continue;
+          if (!groupRemap.has(link.groupId)) {
+            let candidate = `${link.groupId}_imp_${stamp}`;
+            let n = 2;
+            while (existingGroupIds.has(candidate)) {
+              candidate = `${link.groupId}_imp_${stamp}_${n++}`;
+            }
+            groupRemap.set(link.groupId, candidate);
+            existingGroupIds.add(candidate);
+          }
+          link.groupId = groupRemap.get(link.groupId);
+        }
+      }
+      parsed.savedAreaKey = null;
+      const plot = this.addImportedPlot(session, parsed, { recoveredStoreKey: null, dirty: true }, config);
+      addedPlots.push(plot);
+    }
+
+    const curPage = this.getCurrentPageIndex(session);
+    const onCurPage = addedPlots.find((p) => p.pageIndex === curPage);
+    if (!this.getActivePlot(session)) {
+      session.activePlotId = (onCurPage || addedPlots[0]).id;
+    }
+    if (session.tool === "area") {
+      session.tool = null;
+      session.draft = null;
+    }
+    this.syncPageOverlays(session, { forceRender: true });
+
+    const totalMeas = addedPlots.reduce((acc, p) => acc + p.measurements.length, 0);
+    await this.savePlotsBatch(
+      session,
+      reader,
+      addedPlots,
+      `Imported & saved ${addedPlots.length} plot(s) (${totalMeas} measurement(s)) from JSON.`,
+      `Imported ${addedPlots.length} plot(s) from JSON ✓`,
+      true
+    );
+
+    if (warnings.length > 0 && !session.storeHealth) {
+      session.storeHealth = {
+        status: "warnings",
+        message: `${warnings.length} invalid plot item(s) skipped on JSON import.`,
+        warnings
+      };
+      this.updateHUD(session);
+    }
+
+    return addedPlots.length;
   },
 
   renderAreaThumbnailDataURL(session, plot, config, { maxDim = 1400, bakeOverlay = null } = {}) {
@@ -1361,149 +1659,165 @@ Object.assign(ZotMeasurePlugin, {
         const lw = Math.max(1.8, config.lineWidth * cssScale * 0.9);
         const rDot = Math.max(3.5, lw * 1.75);
 
-        const applyLineDash = (pattern) => {
-          if (typeof ctx.setLineDash !== "function") return;
-          try {
-            const cloned = this.cloneForObject(pattern, ctx, session.viewerWin);
-            ctx.setLineDash(cloned);
-          } catch (_) {
-            // Fall back to solid line if compartment rejects dash array
-          }
-        };
-
-        const drawCanvasDot = (x, y, color) => {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(x, y, rDot, 0, Math.PI * 2);
-          ctx.fillStyle = color;
-          ctx.fill();
-          ctx.lineWidth = Math.max(1.2, lw * 0.55);
-          ctx.strokeStyle = "#ffffff";
-          ctx.stroke();
-          ctx.restore();
-        };
-
-        const drawCanvasCrosshairPoint = (x, y, color) => {
-          const arm = rDot * 2.1;
-          ctx.save();
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = lw + 1.4;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          ctx.moveTo(x - arm, y);
-          ctx.lineTo(x + arm, y);
-          ctx.moveTo(x, y - arm);
-          ctx.lineTo(x, y + arm);
-          ctx.stroke();
-
-          ctx.strokeStyle = color;
-          ctx.lineWidth = Math.max(1.5, lw * 0.85);
-          ctx.beginPath();
-          ctx.moveTo(x - arm, y);
-          ctx.lineTo(x + arm, y);
-          ctx.moveTo(x, y - arm);
-          ctx.lineTo(x, y + arm);
-          ctx.stroke();
-          ctx.restore();
-          drawCanvasDot(x, y, color);
-        };
-
-        const drawCanvasPoly = (pts, color, dashed, filled = false) => {
-          const lPts = pts.map(toLocal);
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(lPts[0][0], lPts[0][1]);
-          for (let i = 1; i < lPts.length; i++) {
-            ctx.lineTo(lPts[i][0], lPts[i][1]);
-          }
-          if (filled && lPts.length >= 3) {
-            ctx.closePath();
-            ctx.save();
-            ctx.globalAlpha = 0.16;
-            ctx.fillStyle = color;
-            ctx.fill();
-            ctx.restore();
-          }
-          ctx.strokeStyle = color;
-          ctx.lineWidth = lw;
-          ctx.lineCap = "round";
-          ctx.lineJoin = "round";
-          if (dashed) applyLineDash([lw * 3, lw * 2]);
-          ctx.stroke();
-          ctx.restore();
-          for (const [lx, ly] of lPts) drawCanvasDot(lx, ly, color);
-          return lPts;
-        };
-
-        const cal = plot.calibration;
-        if (cal && config.showCalibLines) {
-          for (const [cObj, col] of [
-            [cal.scaleBar, config.scaleBarColor],
-            [cal.xAxis, config.calibXColor],
-            [cal.yAxis, config.calibYColor],
-            [cal.y2Axis, "#f59e0b"]
-          ]) {
-            if (cObj) drawCanvasPoly([cObj.p1, cObj.p2], col, true);
-          }
-          if (cal.homography?.srcPts?.length === 4) {
-            drawCanvasPoly([...cal.homography.srcPts, cal.homography.srcPts[0]], CALIB_EXTRA_COLORS.homography, true);
-          }
-          if (cal.polar?.center && cal.polar?.refPt) {
-            drawCanvasPoly([cal.polar.center, cal.polar.refPt], CALIB_EXTRA_COLORS.polar, true);
-          }
-          if (cal.ternary?.vertices?.length === 3) {
-            const v = cal.ternary.vertices;
-            drawCanvasPoly([v[0], v[1], v[2], v[0]], CALIB_EXTRA_COLORS.ternary, true);
-          }
-        }
-
-        for (const m of plot.measurements) {
-          if (m.type === "point") {
-            const ptSeries = this.getSeriesById(plot, m.seriesId, config);
-            const ptColor = ptSeries?.color || config.lineColor;
-            const [lx, ly] = toLocal(m.points[0]);
-            drawCanvasCrosshairPoint(lx, ly, ptColor);
-          } else if (m.type === "angle" && m.points.length >= 3) {
-            const lPts = drawCanvasPoly(m.points, config.lineColor, false, false);
-            const arc = this.computeAngleArc(lPts[0], lPts[1], lPts[2], 24, 2);
-            if (arc) {
-              ctx.save();
-              ctx.beginPath();
-              ctx.arc(lPts[1][0], lPts[1][1], arc.rArc, arc.a1, arc.a2, arc.diff < 0);
-              ctx.strokeStyle = CALIB_EXTRA_COLORS.y2Axis;
-              ctx.lineWidth = lw;
-              ctx.stroke();
-              ctx.restore();
-            }
-          } else if (m.type === "circle" && m.points.length >= 3) {
-            const info = this.computeMeasurementInfo(m, cal, config, plot);
-            const lPts = m.points.map(toLocal);
-            for (const [lx, ly] of lPts) drawCanvasDot(lx, ly, config.lineColor);
-            if (info.circleFit) {
-              const lc = toLocal([info.circleFit.cx, info.circleFit.cy]);
-              const lr = Math.hypot(lPts[0][0] - lc[0], lPts[0][1] - lc[1]);
-              ctx.save();
-              ctx.beginPath();
-              ctx.arc(lc[0], lc[1], lr, 0, Math.PI * 2);
-              ctx.fillStyle = "rgba(46, 168, 229, 0.08)";
-              ctx.fill();
-              ctx.strokeStyle = config.lineColor;
-              ctx.lineWidth = lw;
-              ctx.stroke();
-              ctx.restore();
-              drawCanvasDot(lc[0], lc[1], CALIB_EXTRA_COLORS.y2Axis);
-            }
-          } else {
-            const isClosed = this.isPolylineClosed(m);
-            drawCanvasPoly(this.getClosedPolylinePoints(m.points, isClosed), config.lineColor, false, isClosed);
-          }
-        }
+        this.drawPlotShapesOnCanvas(ctx, plot, toLocal, config, {
+          lw,
+          rDot,
+          viewerWin: session.viewerWin
+        });
       }
 
       return outCanvas.toDataURL("image/png");
     } catch (err) {
       Zotero.debug(`[ZotMeasure] Thumbnail render skipped: ${err?.message || err}`);
       return null;
+    }
+  },
+
+  drawPlotShapesOnCanvas(ctx, plot, toLocal, config, { lw = 1.8, rDot = 3.5, viewerWin = null } = {}) {
+    if (!ctx || !plot) return;
+
+    const applyLineDash = (pattern) => {
+      if (typeof ctx.setLineDash !== "function") return;
+      try {
+        const cloned = typeof this.cloneForObject === "function"
+          ? this.cloneForObject(pattern, ctx, viewerWin)
+          : pattern;
+        ctx.setLineDash(cloned);
+      } catch (_) {
+        // Fall back to solid line if compartment rejects dash array
+      }
+    };
+
+    const drawCanvasDot = (x, y, color) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, rDot, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, lw * 0.55);
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const drawCanvasCrosshairPoint = (x, y, color) => {
+      const arm = rDot * 2.1;
+      ctx.save();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = lw + 1.4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x - arm, y);
+      ctx.lineTo(x + arm, y);
+      ctx.moveTo(x, y - arm);
+      ctx.lineTo(x, y + arm);
+      ctx.stroke();
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.5, lw * 0.85);
+      ctx.beginPath();
+      ctx.moveTo(x - arm, y);
+      ctx.lineTo(x + arm, y);
+      ctx.moveTo(x, y - arm);
+      ctx.lineTo(x, y + arm);
+      ctx.stroke();
+      ctx.restore();
+      drawCanvasDot(x, y, color);
+    };
+
+    const drawCanvasPoly = (pts, color, dashed, filled = false) => {
+      if (!Array.isArray(pts) || !pts.length) return [];
+      const lPts = pts.map(toLocal);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(lPts[0][0], lPts[0][1]);
+      for (let i = 1; i < lPts.length; i++) {
+        ctx.lineTo(lPts[i][0], lPts[i][1]);
+      }
+      if (filled && lPts.length >= 3) {
+        ctx.closePath();
+        ctx.save();
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      if (dashed) applyLineDash([lw * 3, lw * 2]);
+      ctx.stroke();
+      ctx.restore();
+      for (const [lx, ly] of lPts) drawCanvasDot(lx, ly, color);
+      return lPts;
+    };
+
+    const cal = plot.calibration;
+    if (cal && config.showCalibLines) {
+      for (const [cObj, col] of [
+        [cal.scaleBar, config.scaleBarColor],
+        [cal.xAxis, config.calibXColor],
+        [cal.yAxis, config.calibYColor],
+        [cal.y2Axis, "#f59e0b"]
+      ]) {
+        if (cObj) drawCanvasPoly([cObj.p1, cObj.p2], col, true);
+      }
+      if (cal.homography?.srcPts?.length === 4) {
+        drawCanvasPoly([...cal.homography.srcPts, cal.homography.srcPts[0]], CALIB_EXTRA_COLORS.homography, true);
+      }
+      if (cal.polar?.center && cal.polar?.refPt) {
+        drawCanvasPoly([cal.polar.center, cal.polar.refPt], CALIB_EXTRA_COLORS.polar, true);
+      }
+      if (cal.ternary?.vertices?.length === 3) {
+        const v = cal.ternary.vertices;
+        drawCanvasPoly([v[0], v[1], v[2], v[0]], CALIB_EXTRA_COLORS.ternary, true);
+      }
+      if (cal.baseline?.points?.length >= 2) {
+        drawCanvasPoly(cal.baseline.points, CALIB_EXTRA_COLORS.baseline, true);
+      }
+    }
+
+    for (const m of plot.measurements || []) {
+      if (m.type === "point") {
+        const ptSeries = this.getSeriesById(plot, m.seriesId, config);
+        const ptColor = ptSeries?.color || config.lineColor;
+        const [lx, ly] = toLocal(m.points[0]);
+        drawCanvasCrosshairPoint(lx, ly, ptColor);
+      } else if (m.type === "angle" && m.points.length >= 3) {
+        const lPts = drawCanvasPoly(m.points, config.lineColor, false, false);
+        const arc = this.computeAngleArc(lPts[0], lPts[1], lPts[2], 24, 2);
+        if (arc) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(lPts[1][0], lPts[1][1], arc.rArc, arc.a1, arc.a2, arc.diff < 0);
+          ctx.strokeStyle = CALIB_EXTRA_COLORS.y2Axis;
+          ctx.lineWidth = lw;
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (m.type === "circle" && m.points.length >= 3) {
+        const info = this.computeMeasurementInfo(m, cal, config, plot);
+        const lPts = m.points.map(toLocal);
+        for (const [lx, ly] of lPts) drawCanvasDot(lx, ly, config.lineColor);
+        if (info.circleFit) {
+          const lc = toLocal([info.circleFit.cx, info.circleFit.cy]);
+          const lr = Math.hypot(lPts[0][0] - lc[0], lPts[0][1] - lc[1]);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(lc[0], lc[1], lr, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(46, 168, 229, 0.08)";
+          ctx.fill();
+          ctx.strokeStyle = config.lineColor;
+          ctx.lineWidth = lw;
+          ctx.stroke();
+          ctx.restore();
+          drawCanvasDot(lc[0], lc[1], CALIB_EXTRA_COLORS.y2Axis);
+        }
+      } else {
+        const isClosed = this.isPolylineClosed(m);
+        drawCanvasPoly(this.getClosedPolylinePoints(m.points, isClosed), config.lineColor, false, isClosed);
+      }
     }
   },
 
@@ -1618,6 +1932,7 @@ Object.assign(ZotMeasurePlugin, {
       plot.rectPdf[3]
     );
 
+    const isNewAnnotation = !plot.savedAreaKey;
     const key =
       plot.savedAreaKey ||
       (typeof Zotero.Utilities?.generateObjectKey === "function"
@@ -1677,6 +1992,12 @@ Object.assign(ZotMeasurePlugin, {
       () => buildNoteFallback(usedKey)
     ];
 
+    const plotDataSig = () => {
+      const snap = this.serializePlotPayload(plot);
+      delete snap.updatedAt;
+      return JSON.stringify(snap);
+    };
+    const preSaveSig = plotDataSig();
     let lastErr = null;
     for (let i = 0; i < attempts.length; i++) {
       try {
@@ -1703,6 +2024,15 @@ Object.assign(ZotMeasurePlugin, {
         plot.savedAreaKey,
         imageDataURL
       );
+      if (isNewAnnotation) {
+        // Zotero's PDF reader may overwrite the cache PNG with an un-annotated crop shortly after creation
+        const savedKey = plot.savedAreaKey;
+        (this.scheduleInSession || ((_s, fn, ms) => setTimeout(fn, ms)))(session, () => {
+          Promise.resolve(
+            this.writeAnnotationCacheImage(attachment, savedResult, savedKey, imageDataURL)
+          ).catch(() => {});
+        }, 650);
+      }
     }
 
     if (config.annotationTag) {
@@ -1730,8 +2060,10 @@ Object.assign(ZotMeasurePlugin, {
       }
     }
 
-    plot.dirty = false;
-    plot._syncedAnnState = "saved";
+    if (plotDataSig() === preSaveSig) {
+      plot.dirty = false;
+      plot._syncedAnnState = "saved";
+    }
     return 1;
   },
 
@@ -1873,6 +2205,7 @@ Object.assign(ZotMeasurePlugin, {
   },
 
   async savePlotsBatch(session, reader, plots, toastMsg, statusMsg, renderAll = false) {
+    if (session._isSaving) return;
     const attachment = await this.resolveAttachmentForReader(reader);
     if (!attachment) return;
     if (!attachment.library.editable) {
@@ -1880,75 +2213,84 @@ Object.assign(ZotMeasurePlugin, {
       return;
     }
 
-    const config = this.getConfig();
-    const parentItem = await this.getParentRegularItem(attachment);
-    const useStoreNote = Boolean(parentItem) && config.saveType !== "ink" && config.saveType !== "note";
-    const pendingTagOps = [];
-    const updatesByKey = {};
-    const removeKeys = [];
-    for (const plot of plots) {
-      await this.savePlotObject(session, attachment, plot, config, pendingTagOps, { embedData: !useStoreNote });
-      if (useStoreNote && plot.savedAreaKey) {
-        updatesByKey[plot.savedAreaKey] = this.serializePlotPayload(plot);
-        if (plot.recoveredStoreKey && plot.recoveredStoreKey !== plot.savedAreaKey) {
-          removeKeys.push(plot.recoveredStoreKey);
+    session._isSaving = true;
+    this.updateHUD(session, "Saving…");
+    let finishedOk = false;
+    try {
+      const config = this.getConfig();
+      const parentItem = await this.getParentRegularItem(attachment);
+      const useStoreNote = Boolean(parentItem) && config.saveType !== "ink" && config.saveType !== "note";
+      const pendingTagOps = [];
+      const updatesByKey = {};
+      const removeKeys = [];
+      for (const plot of plots) {
+        await this.savePlotObject(session, attachment, plot, config, pendingTagOps, { embedData: !useStoreNote });
+        if (useStoreNote && plot.savedAreaKey) {
+          updatesByKey[plot.savedAreaKey] = this.serializePlotPayload(plot);
+          if (plot.recoveredStoreKey && plot.recoveredStoreKey !== plot.savedAreaKey) {
+            removeKeys.push(plot.recoveredStoreKey);
+          }
         }
       }
-    }
 
-    if (useStoreNote && (Object.keys(updatesByKey).length || removeKeys.length)) {
-      const storeRes = await this.upsertPlotsInStoreNote(attachment, updatesByKey, removeKeys);
-      if (storeRes.ok) {
-        for (const plot of plots) plot.recoveredStoreKey = null;
-        if (session.storeHealth && (session.storeHealth.status === "corrupt" || session.storeHealth.status === "checksum_mismatch")) {
-          session.storeHealth = null;
-        }
-      } else if (storeRes.reason === "corrupt_store" || storeRes.reason === "checksum_mismatch") {
-        const msg = storeRes.reason === "corrupt_store"
-          ? "ZotMeasure Data note JSON is corrupted."
-          : "ZotMeasure Data note checksum mismatch (edited externally).";
-        session.storeHealth = { status: storeRes.reason === "corrupt_store" ? "corrupt" : "checksum_mismatch", message: msg, warnings: [] };
-        this.showToast(
-          `${msg} Refusing to overwrite; falling back to annotation comments.`,
-          5500
-        );
-        for (const plot of plots) {
-          await this.savePlotObject(session, attachment, plot, config, pendingTagOps, { embedData: true });
-        }
-      } else if (storeRes.reason === "size_limit") {
-        this.showToast(
-          `Data note exceeded ${Math.round(this.MAX_STORE_NOTE_CHARS / 1000)}k chars (${storeRes.length}); falling back to annotation comments.`,
-          5000
-        );
-        for (const plot of plots) {
-          await this.savePlotObject(session, attachment, plot, config, pendingTagOps, { embedData: true });
+      if (useStoreNote && (Object.keys(updatesByKey).length || removeKeys.length)) {
+        const storeRes = await this.upsertPlotsInStoreNote(attachment, updatesByKey, removeKeys);
+        if (storeRes.ok) {
+          for (const plot of plots) plot.recoveredStoreKey = null;
+          if (session.storeHealth && (session.storeHealth.status === "corrupt" || session.storeHealth.status === "checksum_mismatch")) {
+            session.storeHealth = null;
+          }
+        } else if (storeRes.reason === "corrupt_store" || storeRes.reason === "checksum_mismatch") {
+          const msg = storeRes.reason === "corrupt_store"
+            ? "ZotMeasure Data note JSON is corrupted."
+            : "ZotMeasure Data note checksum mismatch (edited externally).";
+          session.storeHealth = { status: storeRes.reason === "corrupt_store" ? "corrupt" : "checksum_mismatch", message: msg, warnings: [] };
+          this.showToast(
+            `${msg} Refusing to overwrite; falling back to annotation comments.`,
+            5500
+          );
+          for (const plot of plots) {
+            await this.savePlotObject(session, attachment, plot, config, pendingTagOps, { embedData: true });
+          }
+        } else if (storeRes.reason === "size_limit") {
+          this.showToast(
+            `Data note exceeded ${Math.round(this.MAX_STORE_NOTE_CHARS / 1000)}k chars (${storeRes.length}); falling back to annotation comments.`,
+            5000
+          );
+          for (const plot of plots) {
+            await this.savePlotObject(session, attachment, plot, config, pendingTagOps, { embedData: true });
+          }
         }
       }
-    }
 
-    if (pendingTagOps.length) {
-      await this.batchApplyTags(attachment, pendingTagOps);
-    }
+      if (pendingTagOps.length) {
+        await this.batchApplyTags(attachment, pendingTagOps);
+      }
 
-    const flashUntil = Date.now() + 900;
-    for (const plot of plots) {
-      plot._savedFlashUntil = flashUntil;
-    }
-    if (renderAll) this.renderAllOverlays(session);
-    else this.renderPageOverlay(session, plots[0].pageIndex);
-    const win = session.viewerWin || Zotero.getMainWindow?.();
-    if (typeof win?.setTimeout === "function") {
-      win.setTimeout(() => {
+      const flashUntil = Date.now() + 900;
+      for (const plot of plots) {
+        plot._savedFlashUntil = flashUntil;
+      }
+      if (renderAll) this.renderAllOverlays(session);
+      else this.renderPageOverlay(session, plots[0].pageIndex);
+      (this.scheduleInSession || ((_s, fn, ms) => setTimeout(fn, ms)))(session, () => {
         for (const plot of plots) {
           if (plot._savedFlashUntil === flashUntil) plot._savedFlashUntil = 0;
         }
         if (renderAll) this.renderAllOverlays(session);
         else this.renderPageOverlay(session, plots[0].pageIndex);
       }, 950);
+      finishedOk = true;
+    } finally {
+      session._isSaving = false;
+      if (finishedOk) {
+        this.showToast(toastMsg, 3500);
+        this.updateHUD(session, statusMsg);
+        if (typeof this.flashSaveButton === "function") this.flashSaveButton(session);
+      } else {
+        this.updateHUD(session);
+      }
     }
-    this.showToast(toastMsg, 3500);
-    this.updateHUD(session, statusMsg);
-    if (typeof this.flashSaveButton === "function") this.flashSaveButton(session);
   },
 
   async saveActivePlotToZotero(reader) {

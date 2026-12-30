@@ -1,147 +1,189 @@
 # ZotMeasure
 
-A Zotero (10-11) plugin for calibrating figures and measuring plots, curves, and distances directly inside Zotero's built-in PDF reader.
+A Zotero (10–11) plugin for calibrating figures and measuring plots, curves, and distances directly inside Zotero's PDF reader.
 
-## Benefits
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/zotmeasure-toolbar.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zotmeasure-toolbar.svg">
+  <img alt="ZotMeasure 2-row HUD toolbar" src="docs/screenshots/zotmeasure-toolbar.svg">
+</picture>
 
-- **Local & Private**: 100% offline with zero telemetry, accounts, or cloud uploads.
-- **No AI Required**: Deterministic, math-based calibration with no API keys or subscriptions.
-- **Built Into Zotero**: Measure directly in the PDF reader with no screenshots or context switching.
-- **Lightweight**: Primarily JavaScript with zero external dependencies.
-- **Non-Destructive**: Never modifies PDFs; saves zoom-invariant measurements as Zotero annotations.
-- **Export-Ready**: Outputs directly to CSV, Tidy Points CSV, Synced Wide CSV, Markdown, JSON, SVG, PNG (with PDF), SVG (with PDF), or clipboard (TSV, Markdown, LaTeX).
+## Why ZotMeasure
 
-## Quick Start
-
-1. Open a PDF in Zotero and press `Alt+Shift+M` (or click the ZotMeasure toolbar button).
-2. Draw a **Plot Area** (`1` / `A`), then calibrate via **Calibrate** (`2`) using **Scale Bar** (`B`), **Cal X** (`X`), **Cal Y** (`Y`), or advanced modes.
-3. Measure via **Measure** (`3`) using **Point** (`P`), **Line** (`L`), **Polyline** (`O`), **Angle** (`N`), or **Circle** (`C`), then press **Save** (`4`) or **Export** (`6`)—or **Import** (`5`) saved/recoverable plots.
-4. Click inside any existing plot (or activate its Zotero annotation) to select and load it immediately for editing, re-calibration, or export.
-
-## Highlights
-
-- **Flexible Calibration**: Scale bar, linear/log10/ln, dual-Y, affine, 4-point homography, polar, and ternary plots.
-- **Shared Axes & Multi-Panel Figures**: Link axes across plots in the same PDF with synchronized guides, sampling, and wide CSV export.
-- **Measurement & Digitizing**: Points, lines, polylines, angles, circles, closed-loop area, AUC integration, and live OLS regression stats.
-- **HUD & Precision Aids**: Compact 2-row collapsible HUD, magnifier loupe, curve snapping, drag-to-edit vertices, and non-blocking popovers.
-- **Save & Export**: Synced Zotero annotations plus tidy CSV, Markdown, JSON, SVG, and PDF-backed PNG/SVG exports.
+- **Local & Private**: 100% offline. No telemetry, AI APIs, accounts, or cloud uploads.
+- **Built Into Zotero**: Native PDF reader integration with light/dark mode, split-view, multi-window sync, and contextual menus beside each plot area.
+- **Non-Destructive**: Never modifies PDFs; stores zoom-invariant data as Zotero annotations plus a checksummed child note.
+- **Export-Ready**: One-click CSV (full, points, synced, batch), Markdown, JSON, SVG/PNG, Child Note, and clipboard (TSV, Markdown, LaTeX).
 
 ## Installation
 
-1. Download `zot-measure-v1.8.0.xpi` from the [Releases](../../releases) page.
-2. Open Zotero and go to **Tools > Plugins** (or **Add-ons**).
-3. Click the gear icon > **Install Plugin From File...** and select the downloaded `.xpi` file.
+1. Download `zot-measure-v1.9.11.xpi` from the [Releases](../../releases) page.
+2. In Zotero, open **Tools > Plugins** (or **Add-ons**).
+3. Click the gear icon > **Install Plugin From File…** and select `zot-measure-v1.9.11.xpi`.
 
-See [CHANGELOG.md](CHANGELOG.md) for full release history.
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
+
+## Status & Feedback
+
+ZotMeasure is under active development and provided **"as is"** without warranty. Verify critical measurements against your source figures before relying on them.
+
+Report bugs or suggestions on [GitHub Issues](../../issues) with your Zotero version and steps to reproduce.
+
+## Quick Start
+
+1. Open a PDF in Zotero and press `Alt+Shift+M` (or click the ZotMeasure toolbar button <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/zotmeasure-toolbar-button.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zotmeasure-toolbar-button.svg"><img src="docs/screenshots/zotmeasure-toolbar-button.svg" alt="ZotMeasure toolbar button" height="22" align="absmiddle"></picture>).
+2. Draw a **Plot Area** (`1`), then open **Calibrate** (`2`) to set your scale or axes.
+3. Open **Measure** (`3`) to digitize points or measure lines, curves, angles, and circles.
+4. Press `4` to **Save** (hold `4` or **Save** to **Save All**), `5` to **Import**, or `6` to **Export**.
+
+## Data Storage
+
+Measurements are stored non-destructively as Zotero annotations synced to a checksummed `ZotMeasure Data` child note (with standalone-PDF fallback and `Ctrl+Z` deletion recovery).
+
+> [!WARNING]
+> Do not manually edit child notes tagged `zot-measure-store` — ZotMeasure manages their checksummed JSON directly, and manual edits will trigger a `Store !` mismatch warning.
+
+<details>
+<summary><strong>Storage Details</strong></summary>
+
+- **Area Annotations & Tags**: Each saved plot creates a Zotero **area (image) annotation** with a baked overlay snapshot and readable comment, tagged `zot-measurement` by default (customizable in Preferences; also applied to exported summary notes) so plots are searchable and clickable in Zotero's annotations sidebar.
+- **Synced Child Note (`ZotMeasure Data`)**: Attached PDFs store plot data in one child note tagged `zot-measure-store` using a checksummed (`fnv1a64`) JSON envelope with serialized writes (safe to view in Zotero's editor).
+- **Fallback & Comments**: Standalone PDFs (or notes over 220k chars) embed `[zot-measure-data:{...}]` in the annotation comment; otherwise comments stay human-readable (`csv`, `tsv`, or `prose`).
+- **Deletion Recovery**: Permanently deleting a PDF annotation removes its store entry and pushes an Undo snapshot (`Ctrl+Z` restores while the tab is open). Trashed annotations remain recoverable via **Save (`4`)** or **Import (`5`)**.
+
+</details>
 
 ## Detailed Features & Shortcuts
 
 <details>
 <summary><strong>Detailed Features</strong></summary>
 
-### Flexible Plot Calibration
+### 1. Define Plot Area (`1`)
 
-- **Scale bar** (for microscopy images, maps, and diagrams)
-- **Linear, Log10, and Natural Log (ln) axes**
-- **Dual-Y axes** (for plots with two vertical scales)
-- **Affine & 4-point homography** (for tilted, skewed, or perspective-distorted plots)
-- **Polar and Ternary plots**
-- **Post-placement editing**: Click the calibration status pill in Row 2 (or drag handles in `Select` mode).
+- Click two opposite corners around any figure to create a zoom-invariant **Plot Area**.
+- Cycle plots spatially with `[` / `]` (page, top-to-bottom, right-to-left) and **right-click** the plot dropdown to rename inline.
+- **Compact 2-Row HUD (`M`)**: Collapses/expands, drags to reposition (right-click or `Shift+Click` handle to recenter), scales for narrow windows, and keeps dialogs keyboard-isolated (`Tab`/`Shift+Tab` trapped, focus returned to the PDF reader).
 
-### Shared Axes & Multi-Panel Figures
+### 2. Calibrate (`2`)
 
-- **Link axes across plots in the same PDF**: Open `Calibrate [2]` > **Link Axis to Plot...** (`K`) to create `X -> X`, `Y -> Y`, `Both X & Y`, or cross-axis `X <-> Y` links.
-- **Three alignment modes**: **Stacked / Same Line**, **Offset** (1 anchor click), and **Use Own Calibration** (data-space alignment).
-- **Optional transforms**: **Identity**, **Linear (`v2 = a*v1 + b`)**, and **Reciprocal (`v2 = c / v1`)** for differing units or scales.
-- **Linked Guides & Sync Sample**: Toggle **Linked Guides** (`L`) and **Sync Sample** (`S`) inside `View`; shows a contextual `Sync ON` chip and `X<->Plot N` status pill on Row 2 (click to edit calibration or unlink), with atomic single-`Ctrl+Z` undo across linked plots dropped together.
-- **Linked export**: Adds a conditional `AxisGroup` column to CSV exports and enables **Export Synced Wide CSV...** (`S`) in `Export [6]` when linked plots exist.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/menu-calibrate.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/menu-calibrate.svg">
+  <img alt="Calibrate context menu" src="docs/screenshots/menu-calibrate.svg">
+</picture>
 
-### Measurement & Digitizing Tools
+- **Calibration Modes**: **Scale Bar** (`B`), **Linear / Log10 / ln** axes (`X`, `Y`), **Dual-Y** (`Y2`), **4-Pt Warp** homography for tilted/skewed plots, **Polar**, and **Ternary** coordinate systems.
+- **Drawable AUC Baseline (`N`)**: Multi-point polyline baseline (`Enter` or double-click to finish, draggable in `Select`, clearable via `Edit…`) for relative AUC integration across linear, dual-Y, log, homography, scale bar, and polar plots.
+- **Live Preview & Editing**: Geometry stays visible while filling compact, plot-anchored dialogs. Click the calibration status pill in Row 2 (or **`Edit…`** / drag handles in `Select`) to adjust values later.
+- **Shared Axes (`K` — Link Axis to Plot…)**: Link `X → X`, `Y → Y`, `Both X & Y`, or cross-axis `X ↔ Y` across plots (including unsaved/uncalibrated targets):
+  - *Calibration Sharing*: **Aligned Panels (Share Axis)**, **Same Scale, Shifted (1-Pt Anchor)**, or **Independent Axes (Link Values Only)**.
+  - *Unit Conversion*: **Same Units (1:1)**, **Scale / Shift (`a·x + b`)**, or **Inverse (`c / x`)** (Independent Axes only).
+  - Toggle **Linked Guides (`Shift+G`)** for projected crosshairs and **Sync Sample (`Shift+S`)** for synchronized clicks with atomic single-`Ctrl+Z` undo (`· SYNC ON`).
 
-- **Line & Polyline**: Straight-line distances, dX / dY, angles, per-vertex segment lengths, and interior corner angles.
-- **Point**: Record calibrated (X, Y) coordinates across multiple named series, with double-click inline rename for plots and series, a series color picker, live point hover highlighting from the `Pts` popover, and automatic sequential point renumbering when deleting points (from `Pts` or via `Select` + `Delete`/`Backspace`).
-- **Angle & Circle**: Measure angles (with arc and degree label) and circular radii, diameters, circumferences, and areas.
-- **Closed-Loop Area & AUC**: Measure enclosed areas and integrate Area Under the Curve (AUC) with a configurable baseline.
-- **Live Regression Statistics**: See live OLS fit and R^2 stats while digitizing points.
+### 3. Measure (`3`)
 
-### Precision Aids & HUD
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/menu-measure.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/menu-measure.svg">
+  <img alt="Measure context menu" src="docs/screenshots/menu-measure.svg">
+</picture>
 
-- **Compact 2-Row HUD**: Features a unified collapse/drag/recenter handle—click (or press `M`) to collapse/expand (state persisted across sessions, defaulting to collapsed), drag to reposition, and right-click or `Shift+click` to recenter. View aids (**Guides**, **Curve Snap**, **Regression**, **Loupe**, **Linked Guides**, **Sync Sample**) live under the `View` menu.
-- **Magnifier Loupe** (`Z`): Zoomed-in cursor view with live coordinate readout.
-- **Curve Snapping** (`F`): Automatically snaps clicks to nearby plotted curves.
-- **Floating Cursor Tool Badge & Outlines**: Shows the active tool beside the cursor (with an `(uncal)` warning on uncalibrated plots). Plot outlines are colored amber when unsaved and green when saved, synced with the associated Zotero annotation.
-- **Non-Blocking Popovers**: Calibration and series popovers are non-blocking and support full text selection and standard editing shortcuts (`Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+Z`, `Ctrl+Y`).
-- **Drag-to-Edit & Angle Snapping**: Reposition placed points directly or hold `Shift` to snap angles.
+| Tool | Description | Example |
+| --- | --- | :---: |
+| **Select / Edit (`S`)** | Drag handles/edges, nudge with Arrow keys (`Shift` for larger steps), delete with `Delete`/`Backspace`, and **`Shift+Click`** to multi-select (atomic batch nudge/delete + Undo). | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tool-select.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/tool-select.svg"><img alt="Select tool example" src="docs/screenshots/tool-select.svg"></picture> |
+| **Point (`P`)** | Digitize `(X, Y)` coordinates across named series with **right-click** inline rename, color picker, `Pts ▾` popover (hover highlight + delete), and auto-renumbering. | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tool-point.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/tool-point.svg"><img alt="Point tool example" src="docs/screenshots/tool-point.svg"></picture> |
+| **Line (`L`)** | Straight-line distance, ΔX, ΔY, slope, and angle (hold `Shift` to snap angle). | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tool-line.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/tool-line.svg"><img alt="Line tool example" src="docs/screenshots/tool-line.svg"></picture> |
+| **Polyline (`O`)** | Open or closed multi-point curves with segment lengths, interior angles, planar face decomposition for self-intersecting loops, and overlap-only piecewise AUC over curved/tilted baselines. | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tool-polyline.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/tool-polyline.svg"><img alt="Polyline tool example" src="docs/screenshots/tool-polyline.svg"></picture> |
+| **Angle (`A`)** | 3-point angle (`P1 → Vertex → P2`) with wrapped arc and degree/radian readout. | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tool-angle.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/tool-angle.svg"><img alt="Angle tool example" src="docs/screenshots/tool-angle.svg"></picture> |
+| **Circle (`C`)** | 3-point circle fit with center, radius, diameter, circumference, and area. | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tool-circle.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/tool-circle.svg"><img alt="Circle tool example" src="docs/screenshots/tool-circle.svg"></picture> |
 
-### Save & Export
+- **Precision Aids, Stats & Preferences**:
+  - **Hover Series Stats Card**: Shows `X range`, `Y range`, `Mean`, `Median`, `Avg Δ`, `Linear Fit` (`y = mx + b`), `R²`, and `AUC` (with baseline), plus clickable **`ISI`** (mean ± SD spacing, auto `Hz` for `s`/`ms`/`μs`) and **`FWHM`** toggles.
+  - **Magnifier Loupe (`Z`)**: Cycles `Off` → `PDF only` → `PDF + drawings`. **Guides (`G`)** show crosshairs with live coordinates; **Curve Snap (`F`)** snaps to curves.
+  - **Display Modes (`H`)**: Cycles `Smart` (hides last drawing's label after deselecting while keeping `Select`-ed labels), `All`, `Marks`, and `Off`.
+  - **Preferences**: Customize colors, line width, decimal places, annotation tags, loupe zoom/size, snap radius, AUC baseline, and hotkeys (`E`, `H`, `Z`, `F`).
 
-- Save directly as Zotero annotations (`area`, `area+ink`, `ink`, or `note`, with optional baked overlay).
-- Unified one-row-per-point export schema preserving every vertex across **CSV**, **Batch CSV**, **Synced Wide CSV**, **Markdown**, **Child Note**, and clipboard (**TSV / Markdown / LaTeX**), plus **Tidy Points CSV**, **JSON**, **SVG** (with calibration guides and angle arcs), **Export Active Plot PNG (with PDF)** (up to 2400 px for slides), and **Export Active Plot SVG (with PDF)** (vector overlays over an embedded PDF raster image).
+### 4. Save (`4`)
 
-### Customizable Preferences
+- Tap **`4`** or click **Save** to save the active plot; hold **`4`** or the **Save** button for **500 ms** (with left-to-right progress fill) to **Save All** unsaved plots.
+- The Save button disables and shows **`Saving…`** while writing; mid-save edits stay marked unsaved.
+- See [Data Storage](#data-storage) for how annotations, child notes, and deletion recovery work.
 
-- Adjust colors, line width, decimal places, annotation tags, loupe zoom/size, curve snap radius, AUC baseline, and hotkeys (`E`, `H`, `Z`, `F`).
+### 5. Import (`5`) & Export (`6`)
+
+| Import (`5`) | Export (`6`) |
+| :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/menu-import.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/menu-import.svg"><img alt="Import context menu" src="docs/screenshots/menu-import.svg"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/menu-export.svg"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/menu-export.svg"><img alt="Export context menu" src="docs/screenshots/menu-export.svg"></picture> |
+
+- **Import (`5`)**: **From Zotero (`Z`)** or **From JSON File… (`J`)** — supports all ZotMeasure JSON formats, single plots, and plot arrays; creates fresh PDF annotations, remaps colliding `axisLinks` group IDs, and merges into the single `ZotMeasure Data` child note.
+- **Export (`6`)**: Unified one-row-per-point tabular exports (CSV variants, Markdown, Child Note, and TSV/Markdown/LaTeX clipboard), round-trippable JSON, and figure exports (SVG and PDF-backed PNG/SVG) — with RFC-4180 quoting, UTF-8 BOM, CSV formula-injection guards, and XML/HTML/LaTeX escaping.
 
 </details>
 
 <details>
 <summary><strong>Keyboard Shortcuts</strong></summary>
 
+### Workflow & Navigation
+
 | Key | Action |
 | --- | --- |
 | `Alt+Shift+M` | Open / Close ZotMeasure mode |
 | `M` | Collapse / Expand HUD toolbar |
-| `1`–`6` | Workflow actions: Plot Area / Calibrate / Measure / Save / Import / Export |
-| `[` / `]` | Cycle plots |
+| `1` | Plot Area tool |
+| `2` / `3` | Open Calibrate / Measure menu (beside active plot) |
+| `4` *(tap / hold 500 ms)* | Save active plot / **Save All** unsaved plots |
+| `5` / `6` | Open Import / Export menu (beside active plot) |
+| `[` / `]` | Cycle plots (spatial order) |
 | `,` / `.` | Cycle point series |
-| `?` | Toggle shortcuts help overlay |
-| `A` | Plot Area |
-| `S` | Select / Edit |
-| `B` | Scale Bar |
-| `X` / `Y` | Calibrate X / Y axis |
-| `K` *(in Calibrate)* | Link Axis to Plot... |
-| `P` | Point |
-| `L` | Line |
-| `O` | Polyline |
-| `N` | Angle |
-| `C` | Circle |
-| `E` *(hold + click)* | Close Polyline Loop *(configurable)* |
-| `H` | Cycle display mode: Smart / All / Marks / Off *(configurable)* |
-| `Z` | Toggle Magnifier Loupe *(configurable)* |
-| `F` | Toggle Curve Snapping *(configurable)* |
-| `G` | Toggle Axis Projection Guides |
-| `R` | Toggle Live Regression & Stats |
-| `L` *(in View)* | Toggle Linked Guides |
-| `S` *(in View)* | Toggle Sync Sample |
-| `S` *(in Export)* | Export Synced Wide CSV... |
-| `Ctrl+Z` / `Ctrl+Y` | Undo / Redo |
-| `Tab` / `Shift+Tab` | Move between fields in calibration & rename dialogs |
+| `?` | Toggle shortcuts help menu |
 | `Esc` | Cancel draft, deselect tool, or exit ZotMeasure mode |
+
+### Calibration
+
+| Key | Action |
+| --- | --- |
+| `B` | Scale Bar calibration |
+| `X` / `Y` | Calibrate X / Y axis |
+| `N` *(in Calibrate)* | Draw AUC Baseline polyline |
+| `K` | Link Axis to Plot… |
+
+### Measurement & Editing
+
+| Key | Action |
+| --- | --- |
+| `S` | Select / Edit tool |
+| `Shift+Click` *(in Select)* | Toggle multi-selection of measurements |
+| `P` | Point tool |
+| `L` | Line tool |
+| `O` | Polyline tool |
+| `A` | Angle tool |
+| `C` | Circle tool |
+| `E` *(hold + click)* | Close Polyline Loop *(configurable)* |
+| `Arrow keys` *(Shift = larger)* | Nudge selected measurement(s) or handle |
+| `Delete` / `Backspace` | Delete selected measurement(s) (or undo last draft vertex) |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / Redo (includes external annotation deletions) |
+| `Tab` / `Shift+Tab` | Move between fields inside calibration & rename dialogs |
+
+### View & Precision Aids
+
+| Key | Action |
+| --- | --- |
+| `H` | Cycle display mode: Smart / All / Marks / Off *(configurable)* |
+| `Z` | Cycle Magnifier Loupe: Off / PDF / PDF + Drawings *(configurable)* |
+| `F` | Toggle Curve Snapping *(configurable)* |
+| `G` | Toggle Axis Projection Guides (with live coordinates) |
+| `Shift+G` | Toggle Linked Guides |
+| `Shift+S` | Toggle Sync Sample |
+| `R` | Toggle Live Regression & Stats |
 
 </details>
 
-## Data Storage
-
-- For PDFs attached to a Zotero parent item, ZotMeasure stores structured plot data in a synced child note titled **ZotMeasure Data** (tagged `zot-measure-store`) using a self-describing JSON envelope (`format: "zot-measure-store"`, `schemaVersion: 1`) protected by an `fnv1a64` integrity checksum. A contextual `Store !` health badge and repair menu appear in the HUD if tampering or corruption is detected.
-- Optional `axisLinks` (per plot) and `axisGroups` (on the store envelope) are stored only when shared axes are configured and omitted when unused.
-- Annotation comments stay clean and human-readable (`csv` by default, or `tsv` / `prose`).
-- If the PDF is standalone (no parent item) or the child data note exceeds 220,000 characters, ZotMeasure automatically falls back to embedding `[zot-measure-data:{...}]` in the annotation comment.
-- A Zotero `Notifier` observer automatically tracks external annotation deletions: permanently deleting an annotation cleans up its entry in the store note, while trashed annotations remain recoverable via **Import** (or cleaned up with **Prune Deleted Plots**).
-
-## Status & Feedback
-
-ZotMeasure is under active development, and all features are provided **"as is"** without warranty of any kind. Please verify critical measurements against your source figures before relying on them.
-
-Testing and feedback are welcome! If you encounter a bug, unexpected behavior, or have a suggestion, please open an issue on the [GitHub Issues](../../issues) page with your Zotero version, steps to reproduce, and any relevant details.
-
 ## Acknowledgements
 
-This plugin was generated with the help of Gemini and Antigravity. The design principles and frustrations with prior workflows are the author's own.
+This plugin was generated with the help of Gemini and Antigravity, motivated by frustrations with prior workflows and as a learning exercise.
 
 ## License
 
 Copyright (C) 2026 acgsci
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License version 3 (AGPLv3) as published
-by the Free Software Foundation.
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License version 3 (AGPLv3) as published by the Free Software Foundation. See [LICENSE](LICENSE) for details.

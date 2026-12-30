@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="222" height="297" viewBox="0 0 284 381" role="img" aria-label="ZotMeasure Export (6) context menu">
+  <defs>
+    <filter id="menuShadow" x="-10%" y="-8%" width="120%" height="122%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000000" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+  <g filter="url(#menuShadow)">
+    <rect x="12" y="8" width="260" height="357" rx="8" fill="#141820" stroke="#334155" stroke-width="1"/>
+  </g>
+  <rect x="18" y="14" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="29.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Copy <tspan text-decoration="underline">T</tspan>SV (Excel/Sheets)</text>
+  <rect x="243" y="18" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="29.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">T</text>
+  <rect x="18" y="40" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="55.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Copy Mark<tspan text-decoration="underline">d</tspan>own Table</text>
+  <rect x="243" y="44" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="55.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">D</text>
+  <rect x="18" y="66" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="81.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Copy LaTeX Table</text>
+  <rect x="243" y="70" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="81.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">K</text>
+  <line x1="20" y1="96" x2="264" y2="96" stroke="#273040" stroke-width="1"/>
+  <rect x="18" y="101" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="116.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Export CS<tspan text-decoration="underline">V</tspan>…</text>
+  <rect x="243" y="105" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="116.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">V</text>
+  <rect x="18" y="127" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="142.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Export Po<tspan text-decoration="underline">i</tspan>nts CSV (Tidy)…</text>
+  <rect x="243" y="131" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="142.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">I</text>
+  <rect x="18" y="153" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="168.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Export <tspan text-decoration="underline">S</tspan>ynced Wide CSV…</text>
+  <rect x="243" y="157" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="168.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">S</text>
+  <rect x="18" y="179" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="194.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Export Markdo<tspan text-decoration="underline">w</tspan>n…</text>
+  <rect x="243" y="183" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="194.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">W</text>
+  <rect x="18" y="205" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="220.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Export <tspan text-decoration="underline">J</tspan>SON…</text>
+  <rect x="243" y="209" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="220.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">J</text>
+  <rect x="18" y="231" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="246.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Export Active Plot SVG…</text>
+  <rect x="243" y="235" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="246.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">U</text>
+  <rect x="18" y="257" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="272.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Ex<tspan text-decoration="underline">p</tspan>ort Active Plot PNG (with PDF)…</text>
+  <rect x="243" y="261" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="272.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">P</text>
+  <rect x="18" y="283" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="298.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Export Active Plot SV<tspan text-decoration="underline">G</tspan> (with PDF)…</text>
+  <rect x="243" y="287" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="298.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">G</text>
+  <rect x="18" y="309" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="324.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa">Create C<tspan text-decoration="underline">h</tspan>ild Note</text>
+  <rect x="243" y="313" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="324.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">H</text>
+  <rect x="18" y="335" width="248" height="24" rx="5" fill="#1f2633" stroke="#334155" stroke-width="0.9"/>
+  <text x="27" y="350.8" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="500" fill="#f3f6fa"><tspan text-decoration="underline">B</tspan>atch Export Selected Items (CSV)…</text>
+  <rect x="243" y="339" width="18" height="16" rx="3.5" fill="#0f172a" stroke="#475569" stroke-width="0.8"/>
+  <text x="252" y="350.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#cbd5e1" text-anchor="middle">B</text>
+</svg>

@@ -36,7 +36,7 @@ function loadStorageModules(baseDir) {
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.8.0",
+    PLUGIN_VERSION: "1.9.8",
     SERIES_COLORS: ["#2ea8e5", "#2e9e4f", "#f59e0b"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: { debug() {} },
@@ -99,7 +99,7 @@ test("serializePlotPayload and hydratePlotPayload round-trip full plot state", (
   assert.equal(payload.format, "zot-measure-plot");
   assert.equal(payload.schemaVersion, 1);
   assert.equal(payload.pluginId, "zot-measure@acgsci.github.io");
-  assert.equal(payload.pluginVersion, "1.8.0");
+  assert.equal(payload.pluginVersion, "1.9.8");
   assert.equal(payload.pageIndex, 3);
   assert.deepEqual(Array.from(payload.rectPdf), [10.12, 20.46, 300.79, 400.11]);
   assert.equal(payload.note, 'Sample "A" > B');
@@ -150,7 +150,7 @@ test("buildStoreNoteHTML and parseStoreNoteHTML preserve HTML-special chars and 
   assert.equal(parsed.format, "zot-measure-store");
   assert.equal(parsed.schemaVersion, 1);
   assert.equal(parsed.pluginId, "zot-measure@acgsci.github.io");
-  assert.equal(parsed.pluginVersion, "1.8.0");
+  assert.equal(parsed.pluginVersion, "1.9.8");
   assert.equal(parsed.attachments.ATT123.ANN456.label, "Test <script>&\"' &amp;lt;");
   assert.equal(parsed.attachments.ATT123.ANN456.note, "a < b & c > d");
 
@@ -266,7 +266,7 @@ test("upsertPlotsInStoreNote tags child note with zot-measure-store and writes e
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.8.0",
+    PLUGIN_VERSION: "1.9.8",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -334,7 +334,7 @@ test("upsertPlotsInStoreNote erases existing child note when removing the last p
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.8.0",
+    PLUGIN_VERSION: "1.9.8",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -376,7 +376,7 @@ test("deleteZoteroAnnotationsByKeys erases matching annotations and skips read-o
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.8.0",
+    PLUGIN_VERSION: "1.9.8",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -435,7 +435,7 @@ test("upsertPlotsInStoreNote detects tagged corrupted store note and avoids crea
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.8.0",
+    PLUGIN_VERSION: "1.9.8",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -497,7 +497,7 @@ test("upsertPlotsInStoreNote overwrites poisoned far-future updatedAt timestamp"
   const sandbox = {
     ZotMeasurePlugin: plugin,
     PLUGIN_ID: "zot-measure@acgsci.github.io",
-    PLUGIN_VERSION: "1.8.0",
+    PLUGIN_VERSION: "1.9.8",
     SERIES_COLORS: ["#2ea8e5"],
     SVG_NS: "http://www.w3.org/2000/svg",
     Zotero: {
@@ -860,7 +860,7 @@ test("buildMarkdownExport, buildSummaryNoteHTML, and buildJSONExport include Opt
   assert.equal(json.format, "zot-measure-export");
   assert.equal(json.schemaVersion, 1);
   assert.equal(json.pluginId, "zot-measure@acgsci.github.io");
-  assert.equal(json.pluginVersion, "1.8.0");
+  assert.equal(json.pluginVersion, "1.9.8");
   assert.equal(json.plots[0].measurements[0].coords[0].x, 1);
   assert.equal(json.plots[0].measurements[0].coords[0].y, 20);
   assert.equal(json.plots[0].measurements[0].computed.fullComment, undefined);
@@ -896,7 +896,7 @@ test("standard all-calibrations fixture exports cleanly across every format", ()
   const jsonOut = P.buildJSONExport(fixture.plots, fixture.config, "All Calibrations");
   assert.equal(jsonOut.format, "zot-measure-export");
   assert.equal(jsonOut.plots.length, 8);
-  assert.equal(jsonOut.pluginVersion, "1.8.0");
+  assert.equal(jsonOut.pluginVersion, "1.9.8");
 
   for (const plot of fixture.plots) {
     for (const fmt of ["tsv", "md", "latex"]) {
@@ -1042,11 +1042,13 @@ test("serializePlotPayload compacts defaults and hydratePlotPayload collects war
 });
 
 test("handleItemNotifierEvent removes deleted plots and marks trashed plots recoverable", async () => {
+  const removeCalls = [];
   const removedKeys = [];
   const session = {
     reader: { id: "r1" },
     plots: [
       { id: 1, label: "P1", pageIndex: 0, savedAreaKey: "K_DEL", recoveredStoreKey: null, dirty: false },
+      { id: 4, label: "P4", pageIndex: 0, savedAreaKey: "K_DEL2", recoveredStoreKey: null, dirty: false },
       { id: 2, label: "P2", pageIndex: 0, savedAreaKey: "K_TRASH", recoveredStoreKey: null, dirty: false },
       { id: 3, label: "P3", pageIndex: 0, savedAreaKey: "K_INT", recoveredStoreKey: null, dirty: false }
     ],
@@ -1058,17 +1060,31 @@ test("handleItemNotifierEvent removes deleted plots and marks trashed plots reco
   const origRenderAll = P.renderAllOverlays;
   const origRenderPage = P.renderPageOverlay;
   const origHUD = P.updateHUD;
-  P.removePlotsFromStoreNote = async (_r, keys) => { removedKeys.push(...keys); };
+  const origPush = P.pushHistory;
+  const historyCalls = [];
+  const hudMessages = [];
+  P.removePlotsFromStoreNote = async (_r, keys) => {
+    removeCalls.push(keys.slice());
+    removedKeys.push(...keys);
+  };
+  P.pushHistory = (_s, label, meta) => historyCalls.push({ label, meta });
   P.renderAllOverlays = () => {};
   P.renderPageOverlay = () => {};
-  P.updateHUD = () => {};
+  P.updateHUD = (_s, msg) => hudMessages.push(msg);
   try {
-    await P.handleItemNotifierEvent("delete", "item", [10, 11], {
+    await P.handleItemNotifierEvent("delete", "item", [10, 13, 11], {
       10: { old: { key: "K_DEL" } },
+      13: { old: { key: "K_DEL2" } },
       11: { old: { key: "K_INT" } }
     });
-    assert.deepEqual(removedKeys, ["K_DEL"]);
+    assert.equal(removeCalls.length, 1);
+    assert.deepEqual(removedKeys, ["K_DEL", "K_DEL2"]);
+    assert.equal(historyCalls.length, 1);
+    assert.equal(historyCalls[0].label, "Delete Annotation");
+    assert.deepEqual(JSON.parse(JSON.stringify(historyCalls[0].meta)), { deletedKeys: ["K_DEL", "K_DEL2"] });
+    assert.match(hudMessages[0], /Undo or press Ctrl\+Z to restore/);
     assert.equal(session.plots.some((p) => p.savedAreaKey === "K_DEL"), false);
+    assert.equal(session.plots.some((p) => p.savedAreaKey === "K_DEL2"), false);
     assert.equal(session.plots.some((p) => p.savedAreaKey === "K_INT"), true);
     assert.equal(session.activePlotId, 2);
 
@@ -1094,9 +1110,58 @@ test("handleItemNotifierEvent removes deleted plots and marks trashed plots reco
     P.renderAllOverlays = origRenderAll;
     P.renderPageOverlay = origRenderPage;
     P.updateHUD = origHUD;
+    P.pushHistory = origPush;
     delete P.allSessions;
     delete P._internalDeleteKeys;
   }
+
+  // Real undo round-trip: only deleted plots lose savedAreaKey and become dirty
+  const sb = loadBootstrapSandbox(["modules/actions.js", "modules/storage.js"]);
+  const AP = sb.ZotMeasurePlugin;
+  const reader = { id: "undo-del" };
+  const liveSession = {
+    reader,
+    active: true,
+    tool: "line",
+    draft: { tool: "line", points: [[0, 0]] },
+    plots: [
+      { id: 1, label: "P1", pageIndex: 0, savedAreaKey: "K_A", dirty: false, measurements: [] },
+      { id: 2, label: "P2", pageIndex: 0, savedAreaKey: "K_B", dirty: false, measurements: [] }
+    ],
+    activePlotId: 1,
+    nextPlotId: 3,
+    undoStack: [],
+    redoStack: [],
+    hudPopoverEl: null
+  };
+  const toasts = [];
+  AP.sessions.set(reader, liveSession);
+  AP.allSessions = new Set([liveSession]);
+  AP.removePlotsFromStoreNote = async () => {};
+  AP.renderAllOverlays = () => {};
+  AP.updateHUD = () => {};
+  AP.showToast = (msg) => toasts.push(msg);
+  await AP.handleItemNotifierEvent("delete", "item", [21], { 21: { old: { key: "K_A" } } });
+  assert.equal(liveSession.plots.length, 1);
+  assert.equal(liveSession.draft, null);
+  assert.equal(liveSession.undoStack.length, 1);
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0], /Undo or press Ctrl\+Z to restore/);
+  // Delete remaining plot -> resets tool to "area" and activePlotId to null
+  await AP.handleItemNotifierEvent("delete", "item", [22], { 22: { old: { key: "K_B" } } });
+  assert.equal(liveSession.plots.length, 0);
+  assert.equal(liveSession.activePlotId, null);
+  assert.equal(liveSession.tool, "area");
+  AP.undoLast(reader);
+  assert.equal(liveSession.plots.length, 1);
+  AP.undoLast(reader);
+  assert.equal(liveSession.plots.length, 2);
+  const restoredA = liveSession.plots.find((p) => p.id === 1);
+  const untouchedB = liveSession.plots.find((p) => p.id === 2);
+  assert.equal(restoredA.savedAreaKey, null);
+  assert.equal(restoredA.dirty, true);
+  assert.equal(untouchedB.savedAreaKey, "K_B");
+  assert.equal(untouchedB.dirty, false);
 });
 
 test("serializePlotPayload and hydratePlotPayload round-trip axisLinks and warn on invalid links", () => {
@@ -1186,4 +1251,899 @@ test("buildCSVExport adds AxisGroup only when linked and buildSyncedWideCSVExpor
   assert.equal(wLines[0], "Group,SharedAxis (s),Top (V),Bottom (mA)");
   assert.equal(wLines[1], "grp-1,30,20,50");
   assert.equal(wLines[2], "grp-1,60,40,100");
+});
+
+function loadBootstrapSandbox(extraModules = []) {
+  const sandbox = {
+    Zotero: { debug() {}, logError() {}, getMainWindow: () => null },
+    Components: {},
+    Cu: {},
+    ChromeUtils: {},
+    Services: {},
+    console,
+    setTimeout,
+    clearTimeout,
+    WeakMap,
+    Map,
+    Set
+  };
+  for (const rel of ["bootstrap.js", ...extraModules]) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    vm.runInNewContext(src, sandbox, { filename: rel });
+  }
+  return sandbox;
+}
+
+test("docStates share plots across duplicate PDF windows with independent activePlotId", () => {
+  const sandbox = loadBootstrapSandbox();
+  const P = sandbox.ZotMeasurePlugin;
+
+  const docState = P.getOrCreateDocState(42);
+  const docStateAgain = P.getOrCreateDocState(42);
+  assert.equal(docState, docStateAgain);
+
+  const renders = [];
+  const hudUpdates = [];
+  P.renderAllOverlays = (s) => {
+    renders.push(s.label);
+    P.syncSiblingSessions(s);
+  };
+  P.updateHUD = (s) => hudUpdates.push(s.label);
+
+  const winA = { label: "A", itemID: 42, active: true, activePlotId: 1, draft: null, selectedTarget: null, viewerWin: { closed: false } };
+  const winB = { label: "B", itemID: 42, active: true, activePlotId: 2, draft: { plotId: 2 }, selectedTarget: { plotId: 2 }, viewerWin: { closed: false } };
+  P.bindSessionDocState(winA, docState);
+  P.bindSessionDocState(winB, docState);
+  P.allSessions.add(winA);
+  P.allSessions.add(winB);
+
+  winA.plots = [{ id: 1, label: "P1" }, { id: 2, label: "P2" }];
+  assert.equal(winB.plots.length, 2);
+  assert.equal(winA.activePlotId, 1);
+  assert.equal(winB.activePlotId, 2);
+
+  // Sync paints B without changing B's independent activePlotId
+  P.renderAllOverlays(winA);
+  assert.deepEqual(renders, ["A", "B"]);
+  assert.deepEqual(hudUpdates, ["B"]);
+  assert.equal(winB.activePlotId, 2);
+  assert.ok(winB.draft);
+
+  // Deleting P2 in A falls back B's activePlotId and clears stale draft/selectedTarget
+  winA.plots = winA.plots.filter((p) => p.id !== 2);
+  renders.length = 0;
+  hudUpdates.length = 0;
+  P.renderAllOverlays(winA);
+  assert.equal(winB.activePlotId, 1);
+  assert.equal(winB.draft, null);
+  assert.equal(winB.selectedTarget, null);
+  assert.deepEqual(renders, ["A", "B"]);
+  assert.deepEqual(hudUpdates, ["B"]);
+
+  // Single-page sync triggers renderPageOverlay with skipSiblings on sibling windows
+  const pageRenders = [];
+  winB.overlays = new Map([[0, {}]]);
+  P.renderPageOverlay = (s, pageIndex, opts) => {
+    pageRenders.push({ label: s.label, pageIndex, skipSiblings: Boolean(opts?.skipSiblings) });
+  };
+  hudUpdates.length = 0;
+  P.syncSiblingSessions(winA, 0);
+  assert.deepEqual(pageRenders, [{ label: "B", pageIndex: 0, skipSiblings: true }]);
+  assert.deepEqual(hudUpdates, ["B"]);
+});
+
+test("TOOL_HOTKEYS assigns a to angle only and cycleDisplayMode rotates all 4 modes", () => {
+  const sandbox = loadBootstrapSandbox(["modules/actions.js"]);
+
+  assert.equal(sandbox.TOOL_HOTKEYS.area, undefined);
+  assert.equal(sandbox.TOOL_HOTKEYS.angle, "a");
+
+  const P = sandbox.ZotMeasurePlugin;
+  const session = { overlays: new Map(), displayMode: "smart" };
+  P.renderAllOverlays = () => {};
+  P.updateHUD = () => {};
+
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    P.cycleDisplayMode(session);
+    seen.push(session.displayMode);
+  }
+  assert.deepEqual(seen, ["all", "marks", "off", "smart"]);
+});
+
+test("cycleActivePlot wraps forward and backward across plots", () => {
+  const sandbox = loadBootstrapSandbox(["modules/actions.js"]);
+
+  const P = sandbox.ZotMeasurePlugin;
+  const scrolled = [];
+  P.renderAllOverlays = () => {};
+  P.updateHUD = () => {};
+  P.scrollToPlot = (_s, p) => scrolled.push(p.id);
+  P.hasAnyCalibration = (cal) => Boolean(cal?.xAxis);
+
+  const session = {
+    plots: [
+      { id: 1, label: "P1", calibration: { xAxis: {} } },
+      { id: 2, label: "P2", calibration: {} },
+      { id: 3, label: "P3", calibration: { xAxis: {} } }
+    ],
+    activePlotId: 1,
+    tool: "area",
+    draft: null
+  };
+
+  P.cycleActivePlot(session, 1);
+  assert.equal(session.activePlotId, 2);
+  assert.equal(session.tool, null);
+
+  P.cycleActivePlot(session, 1);
+  assert.equal(session.activePlotId, 3);
+
+  P.cycleActivePlot(session, 1);
+  assert.equal(session.activePlotId, 1);
+
+  P.cycleActivePlot(session, -1);
+  assert.equal(session.activePlotId, 3);
+
+  assert.deepEqual(scrolled, [2, 3, 1, 3]);
+});
+
+test("getSortedPlots orders by page asc, Y top-to-bottom, and X right-to-left", () => {
+  const sandbox = loadBootstrapSandbox(["modules/actions.js"]);
+  const P = sandbox.ZotMeasurePlugin;
+  const scrolled = [];
+  P.renderAllOverlays = () => {};
+  P.updateHUD = () => {};
+  P.scrollToPlot = (_s, p) => scrolled.push(p.label);
+  P.hasAnyCalibration = () => false;
+
+  const session = {
+    plots: [
+      { id: 1, label: "P2", pageIndex: 1, rectPdf: [50, 500, 150, 600], calibration: {} },
+      { id: 2, label: "TopLeft", pageIndex: 0, rectPdf: [40, 600, 140, 700], calibration: {} },
+      { id: 3, label: "Bottom", pageIndex: 0, rectPdf: [200, 200, 300, 300], calibration: {} },
+      { id: 4, label: "TopRight", pageIndex: 0, rectPdf: [300, 608, 400, 708], calibration: {} }
+    ],
+    activePlotId: null,
+    tool: null,
+    draft: null
+  };
+
+  assert.deepEqual(
+    P.getSortedPlots(session).map((p) => p.label),
+    ["TopRight", "TopLeft", "Bottom", "P2"]
+  );
+
+  P.cycleActivePlot(session, 1);
+  P.cycleActivePlot(session, 1);
+  P.cycleActivePlot(session, 1);
+  P.cycleActivePlot(session, 1);
+  assert.deepEqual(scrolled, ["TopRight", "TopLeft", "Bottom", "P2"]);
+
+  scrolled.length = 0;
+  P.cycleActivePlot(session, -1);
+  P.cycleActivePlot(session, -1);
+  assert.deepEqual(scrolled, ["Bottom", "TopLeft"]);
+});
+
+test("parseImportedJSONPlots supports export, fixture, store, single plot, and array formats", () => {
+  // 1. zot-measure-export (1-based page -> 0-based pageIndex, calibration/measurements normalized)
+  const samplePlot = {
+    id: 1,
+    label: "Exported Fig",
+    note: "from export",
+    pageIndex: 2,
+    rectPdf: [10, 20, 210, 170],
+    calibration: {
+      xAxis: { p1: [10, 20], p2: [210, 20], v1: 0, v2: 100, unit: "s", mode: "linear" },
+      yAxis: { p1: [10, 20], p2: [10, 170], v1: 0, v2: 50, unit: "V", mode: "linear" }
+    },
+    series: [{ id: 1, name: "S1", color: "#2ea8e5" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, pageIndex: 2, type: "point", seriesId: 1, yAxis: "y1", points: [[60, 95]] },
+      { id: 2, pageIndex: 2, type: "polyline", closed: true, yAxis: "y1", points: [[20, 30], [50, 30], [50, 60]] }
+    ]
+  };
+  const expJson = P.buildJSONExport([samplePlot], CFG, "Doc");
+  const w1 = [];
+  const r1 = P.parseImportedJSONPlots(expJson, { config: CFG, warnings: w1 });
+  assert.equal(r1.format, "zot-measure-export");
+  assert.equal(w1.length, 0);
+  assert.equal(r1.plots.length, 1);
+  assert.equal(r1.plots[0].pageIndex, 2);
+  assert.equal(r1.plots[0].savedAreaKey, null);
+  assert.ok(r1.plots[0].calibration.xAxis);
+  assert.equal(r1.plots[0].measurements.length, 2);
+  assert.equal(r1.plots[0].measurements[1].closed, true);
+
+  // 2. zot-measure-export-fixture (all-calibrations-export-fixture.json)
+  const fixturePath = path.join(baseDir, "tests", "fixtures", "all-calibrations-export-fixture.json");
+  const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
+  const w2 = [];
+  const r2 = P.parseImportedJSONPlots(fixture, { config: fixture.config, warnings: w2 });
+  assert.equal(r2.format, "zot-measure-export-fixture");
+  assert.equal(w2.length, 0);
+  assert.equal(r2.plots.length, 8);
+  for (const p of r2.plots) {
+    assert.equal(p.savedAreaKey, null);
+    assert.ok(p.measurements.length > 0);
+  }
+  assert.ok(r2.plots[0].calibration.scaleBar);
+  assert.ok(r2.plots[7].calibration.ternary);
+
+  // 3. zot-measure-store envelope (prefers matching attachmentKey, falls back to flattening)
+  const storeEnv = {
+    format: "zot-measure-store",
+    schemaVersion: 1,
+    attachments: {
+      ATT_A: { ANN1: P.serializePlotPayload({ ...samplePlot, label: "From A" }) },
+      ATT_B: { ANN2: P.serializePlotPayload({ ...samplePlot, label: "From B" }) }
+    }
+  };
+  const r3Match = P.parseImportedJSONPlots(storeEnv, { attachmentKey: "ATT_B", config: CFG });
+  assert.equal(r3Match.format, "zot-measure-store");
+  assert.equal(r3Match.plots.length, 1);
+  assert.equal(r3Match.plots[0].label, "From B");
+  assert.equal(r3Match.plots[0].savedAreaKey, null);
+
+  const r3Fallback = P.parseImportedJSONPlots(storeEnv, { attachmentKey: "ATT_OTHER", config: CFG });
+  assert.equal(r3Fallback.plots.length, 2);
+  assert.deepEqual(
+    Array.from(r3Fallback.plots, (p) => p.label).sort(),
+    ["From A", "From B"]
+  );
+  for (const p of r3Fallback.plots) assert.equal(p.savedAreaKey, null);
+
+  // 4. Single plot payload & bare array
+  const singlePayload = P.serializePlotPayload(samplePlot);
+  const r4 = P.parseImportedJSONPlots(singlePayload, { config: CFG });
+  assert.equal(r4.plots.length, 1);
+  assert.equal(r4.plots[0].savedAreaKey, null);
+
+  const r5 = P.parseImportedJSONPlots([samplePlot], { config: CFG });
+  assert.equal(r5.format, "array");
+  assert.equal(r5.plots.length, 1);
+  assert.equal(r5.plots[0].savedAreaKey, null);
+});
+
+test("upsertPlotsInStoreNote merges new keys into existing single note without duplicating or overwriting", async () => {
+  const existingNote = {
+    _note: P.buildStoreNoteHTML({
+      attachments: {
+        ATT1: {
+          ORIG_KEY: { label: "Original", pageIndex: 0, rectPdf: [0, 0, 10, 10], updatedAt: 100, m: [] }
+        }
+      }
+    }),
+    getNote() { return this._note; },
+    setNote(h) { this._note = h; },
+    hasTag(t) { return t === "zot-measure-store"; },
+    addTag() {},
+    saveCount: 0,
+    async saveTx() { this.saveCount++; }
+  };
+  const parentItem = {
+    id: 1,
+    isAttachment: () => false,
+    isNote: () => false,
+    getNotes: () => [2]
+  };
+  const attachment = { key: "ATT1", libraryID: 1, parentItemID: 1, isPDFAttachment: () => true };
+
+  const origFind = P.findStoreNoteForParent;
+  const origParent = P.getParentRegularItem;
+  P.getParentRegularItem = async () => parentItem;
+  P.findStoreNoteForParent = async () => existingNote;
+  try {
+    const res = await P.upsertPlotsInStoreNote(
+      attachment,
+      { IMPORTED_KEY: { label: "Imported", pageIndex: 0, rectPdf: [20, 20, 40, 40], updatedAt: 200, m: [] } },
+      []
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.note, existingNote);
+    assert.equal(existingNote.saveCount, 1);
+    const verified = P.extractStoreNoteEnvelope(existingNote.getNote());
+    assert.equal(verified.checksumMismatch, false);
+    assert.equal(verified.attachments.ATT1.ORIG_KEY.label, "Original");
+    assert.equal(verified.attachments.ATT1.IMPORTED_KEY.label, "Imported");
+  } finally {
+    P.findStoreNoteForParent = origFind;
+    P.getParentRegularItem = origParent;
+  }
+});
+
+test("toggleCursorMenu keeps calibrate and measure mutually exclusive", () => {
+  const sandbox = loadBootstrapSandbox(["modules/hud.js"]);
+  const P = sandbox.ZotMeasurePlugin;
+  let rendered = 0;
+  let hidBadge = 0;
+  P.renderAllOverlays = () => { rendered++; };
+  P.hideToolCursorBadge = () => { hidBadge++; };
+  P.getCalibMenuItems = () => [];
+  P.openActionMenu = (s, mode) => { s.cursorMenuMode = mode; };
+
+  const session = {
+    plots: [{ id: 1, label: "P1", calibration: {} }],
+    activePlotId: 1,
+    tool: "select",
+    draft: { pts: [] },
+    selectedTarget: { kind: "point" },
+    cursorMenuMode: null
+  };
+
+  // Opening calibrate clears active measure tool ("select")
+  P.toggleCursorMenu(session, "calibrate", null);
+  assert.equal(session.cursorMenuMode, "calibrate");
+  assert.equal(session.tool, null);
+  assert.equal(session.draft, null);
+  assert.equal(session.selectedTarget, null);
+  assert.equal(rendered, 1);
+  assert.equal(hidBadge, 1);
+
+  // Opening measure clears active calibrate tool ("calibX") and defaults to "select"
+  session.cursorMenuMode = null;
+  session.tool = "calibX";
+  session.draft = { pts: [] };
+  P.toggleCursorMenu(session, "measure", null);
+  assert.equal(session.cursorMenuMode, "measure");
+  assert.equal(session.tool, "select");
+  assert.equal(session.draft, null);
+  assert.equal(rendered, 2);
+});
+
+test("undoLast and redoLast restore deleted point order, IDs, and refresh open points popover", () => {
+  const sandbox = loadBootstrapSandbox(["modules/actions.js"]);
+  const P = sandbox.ZotMeasurePlugin;
+  const reader = { id: "r1" };
+  let refreshCount = 0;
+  P.renderAllOverlays = () => {};
+  P.updateHUD = () => {};
+  P.showToast = () => {};
+
+  const session = {
+    reader,
+    plots: [
+      {
+        id: 1,
+        label: "P1",
+        pageIndex: 0,
+        series: [{ id: 1, name: "S1", color: "#2ea8e5" }],
+        activeSeriesId: 1,
+        measurements: [
+          { id: 1, type: "point", seriesId: 1, points: [[10, 10]] },
+          { id: 2, type: "point", seriesId: 1, points: [[20, 20]] },
+          { id: 3, type: "point", seriesId: 1, points: [[30, 30]] }
+        ]
+      }
+    ],
+    activePlotId: 1,
+    nextPlotId: 2,
+    undoStack: [],
+    redoStack: [],
+    selectedTarget: null,
+    hoveredMeas: { plotId: 1, measIndex: 1, pageIndex: 0 },
+    hudPopoverEl: { isConnected: true, _refreshPoints() { refreshCount++; } }
+  };
+  P.sessions.set(reader, session);
+
+  // Delete #2 and renumber remaining points
+  P.pushHistory(session, "Delete Point");
+  session.plots[0].measurements.splice(1, 1);
+  P.renumberSeriesPoints(session.plots[0], 1);
+  assert.deepEqual(
+    Array.from(session.plots[0].measurements, (m) => [m.id, m.points[0][0]]),
+    [[1, 10], [2, 30]]
+  );
+
+  // Undo restores exact original order & IDs and refreshes popover
+  P.undoLast(reader);
+  assert.equal(session.hoveredMeas, null);
+  assert.equal(refreshCount, 1);
+  assert.deepEqual(
+    Array.from(session.plots[0].measurements, (m) => [m.id, m.points[0][0]]),
+    [[1, 10], [2, 20], [3, 30]]
+  );
+
+  // Redo re-applies delete + renumbering and refreshes popover
+  P.redoLast(reader);
+  assert.equal(refreshCount, 2);
+  assert.deepEqual(
+    Array.from(session.plots[0].measurements, (m) => [m.id, m.points[0][0]]),
+    [[1, 10], [2, 30]]
+  );
+});
+
+test("toggleLoupe cycles off -> pdf -> drawings -> off", () => {
+  const sandbox = loadBootstrapSandbox(["modules/actions.js"]);
+  const P = sandbox.ZotMeasurePlugin;
+  const reader = { id: "r-loupe" };
+  let shown = 0;
+  let hidden = 0;
+  const status = [];
+  P.showLoupeAtLastCursor = () => { shown++; };
+  P.hideLoupe = () => { hidden++; };
+  P.updateHUD = (_s, msg) => status.push(msg);
+
+  const session = { loupeMode: "off", loupeActive: false };
+  P.sessions.set(reader, session);
+
+  P.toggleLoupe(reader);
+  assert.equal(session.loupeMode, "pdf");
+  assert.equal(session.loupeActive, true);
+  assert.equal(shown, 1);
+
+  P.toggleLoupe(reader);
+  assert.equal(session.loupeMode, "drawings");
+  assert.equal(session.loupeActive, true);
+  assert.equal(shown, 2);
+
+  P.toggleLoupe(reader);
+  assert.equal(session.loupeMode, "off");
+  assert.equal(session.loupeActive, false);
+  assert.equal(hidden, 1);
+  assert.deepEqual(status, [
+    "Magnifier Loupe: ON (PDF)",
+    "Magnifier Loupe: ON (+ Drawings)",
+    "Magnifier Loupe: OFF"
+  ]);
+});
+
+test("serializePlotPayload and hydratePlotPayload round-trip baseline and reject invalid baseline", () => {
+  const plot = {
+    id: 1,
+    label: "BasePlot",
+    note: "",
+    pageIndex: 0,
+    rectPdf: [0, 0, 100, 100],
+    calibration: {
+      baseline: { points: [[10.123, 20.456], [50.789, 25.111], [90, 20]] }
+    },
+    series: [{ id: 1, name: "S1", color: "#2ea8e5" }],
+    activeSeriesId: 1,
+    measurements: []
+  };
+  const payload = P.serializePlotPayload(plot);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(payload.cal.baseline.points)),
+    [[10.12, 20.46], [50.79, 25.11], [90, 20]]
+  );
+  const warnings = [];
+  const hydrated = P.hydratePlotPayload(payload, { config: CFG, warnings });
+  assert.equal(warnings.length, 0);
+  assert.deepEqual(
+    Array.from(hydrated.calibration.baseline.points, (p) => [p[0], p[1]]),
+    [[10.12, 20.46], [50.79, 25.11], [90, 20]]
+  );
+
+  const badWarnings = [];
+  const bad = P.hydratePlotPayload(
+    {
+      pageIndex: 0,
+      rectPdf: [0, 0, 100, 100],
+      label: "BadBase",
+      cal: { baseline: { points: [[10, 20]] } },
+      m: []
+    },
+    { config: CFG, warnings: badWarnings }
+  );
+  assert.equal(bad.calibration.baseline, undefined);
+  assert.equal(badWarnings.length, 1);
+  assert.ok(badWarnings[0].includes("baseline"));
+});
+
+test("upsertPlotsInStoreNote serializes concurrent delete (erase) then undo+save without corrupting note", async () => {
+  const notes = new Map();
+  let nextId = 500;
+  let releaseErase;
+  const eraseGate = new Promise((res) => { releaseErase = res; });
+  const parent = {
+    id: 77,
+    isAttachment: () => false,
+    isNote: () => false,
+    getNotes: () => Array.from(notes.keys())
+  };
+  const attachment = { key: "ATT_LOCK", parentItemID: 77, libraryID: 1, library: { editable: true } };
+
+  const initialStore = P.createEmptyStore();
+  initialStore.attachments.ATT_LOCK = {
+    K_OLD: { pageIndex: 0, rectPdf: [0, 0, 10, 10], label: "Old", updatedAt: 100 }
+  };
+  const existingNote = {
+    id: 1,
+    deleted: false,
+    _html: P.buildStoreNoteHTML(initialStore),
+    _tags: new Set([P.STORE_NOTE_TAG]),
+    getNote() { return this._html; },
+    setNote(h) { this._html = h; },
+    hasTag(t) { return this._tags.has(t); },
+    addTag(t) { this._tags.add(t); },
+    async saveTx() { notes.set(this.id, this); },
+    async eraseTx() {
+      await eraseGate;
+      this.deleted = true;
+      this._html = "<p>corrupted mid-erase</p>";
+    }
+  };
+  notes.set(existingNote.id, existingNote);
+
+  const origItems = P._testZotero.Items;
+  const origItemCtor = P._testZotero.Item;
+  P._testZotero.Items = {
+    getAsync: async (arg) => (Array.isArray(arg) ? arg.map((id) => notes.get(id)).filter(Boolean) : (arg === 77 ? parent : notes.get(arg)))
+  };
+  P._testZotero.Item = function (type) {
+    this.type = type;
+    this.id = nextId++;
+    this.deleted = false;
+    this._html = "";
+    this._tags = new Set();
+    this.getNote = () => this._html;
+    this.setNote = (h) => { this._html = h; };
+    this.hasTag = (t) => this._tags.has(t);
+    this.addTag = (t) => { this._tags.add(t); };
+    this.saveTx = async () => { notes.set(this.id, this); };
+  };
+
+  try {
+    // Fire Delete (last plot -> async eraseTx) and immediately Undo+Save (new key K_NEW) without awaiting Delete
+    const delPromise = P.upsertPlotsInStoreNote(attachment, {}, ["K_OLD"]);
+    const savePromise = P.upsertPlotsInStoreNote(attachment, {
+      K_NEW: { pageIndex: 0, rectPdf: [0, 0, 20, 20], label: "Restored", updatedAt: 200 }
+    }, []);
+    setTimeout(() => releaseErase(), 10);
+    const [delRes, saveRes] = await Promise.all([delPromise, savePromise]);
+    assert.equal(delRes.ok, true);
+    assert.equal(saveRes.ok, true);
+    assert.ok(saveRes.note);
+    assert.notEqual(saveRes.note.id, existingNote.id);
+
+    const inspection = await P.inspectStoreNoteForAttachment(attachment);
+    assert.equal(inspection.status, "ok");
+    assert.equal(inspection.plotMap.K_OLD, undefined);
+    assert.equal(inspection.plotMap.K_NEW.label, "Restored");
+  } finally {
+    P._testZotero.Items = origItems;
+    P._testZotero.Item = origItemCtor;
+  }
+});
+
+test("savePlotObject clears dirty across clock ticks and preserves dirty on mid-save edits", async () => {
+  const origAnn = P._testZotero.Annotations;
+  const origThumb = P.renderAreaThumbnailDataURL;
+  const origPageH = P.getPageHeightPt;
+  const origEnsure = P.ensurePlotSeries;
+  const origDeepClone = P.deepClone;
+  const session = { overlays: new Map() };
+  const attachment = { key: "ATT_SIG", libraryID: 1 };
+  const config = { saveType: "area", bakeAreaOverlay: false, annotationTag: "" };
+  const makePlot = (id, label) => ({
+    id,
+    label,
+    note: "",
+    pageIndex: 0,
+    rectPdf: [0, 0, 100, 100],
+    calibration: {},
+    series: [{ id: 1, name: "S1", color: "#2ea8e5" }],
+    activeSeriesId: 1,
+    measurements: [],
+    dirty: true,
+    savedAreaKey: null
+  });
+
+  P.renderAreaThumbnailDataURL = () => null;
+  P.getPageHeightPt = () => 792;
+  P.ensurePlotSeries = () => {};
+  P.deepClone = (v) => JSON.parse(JSON.stringify(v));
+  try {
+    // 1. No edit during async save (>= 5ms so updatedAt advances) -> dirty becomes false
+    const cleanPlot = makePlot(1, "Clean");
+    P._testZotero.Annotations = {
+      saveFromJSON: async () => {
+        await new Promise((r) => setTimeout(r, 8));
+        return { key: "K_CLEAN" };
+      }
+    };
+    await P.savePlotObject(session, attachment, cleanPlot, config, [], { embedData: false });
+    assert.equal(cleanPlot.dirty, false);
+    assert.equal(cleanPlot._syncedAnnState, "saved");
+    assert.equal(cleanPlot.savedAreaKey, "K_CLEAN");
+
+    // 2. Edit during async save -> dirty stays true
+    const editedPlot = makePlot(2, "Edited");
+    P._testZotero.Annotations = {
+      saveFromJSON: async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        editedPlot.measurements.push({ id: 1, type: "point", seriesId: 1, points: [[10, 20]] });
+        return { key: "K_EDIT" };
+      }
+    };
+    await P.savePlotObject(session, attachment, editedPlot, config, [], { embedData: false });
+    assert.equal(editedPlot.dirty, true);
+    assert.equal(editedPlot.savedAreaKey, "K_EDIT");
+  } finally {
+    P._testZotero.Annotations = origAnn;
+    P.renderAreaThumbnailDataURL = origThumb;
+    P.getPageHeightPt = origPageH;
+    P.ensurePlotSeries = origEnsure;
+    if (origDeepClone === undefined) delete P.deepClone;
+    else P.deepClone = origDeepClone;
+  }
+});
+
+test("extractStoreNoteEnvelope parses ProseMirror-normalized <pre> notes without false corruption", () => {
+  const store = P.createEmptyStore();
+  store.attachments.ATT_PRE = {
+    K_PRE: { pageIndex: 0, rectPdf: [1, 2, 3, 4], label: "PrePlot", note: "a < b & c", updatedAt: 100 }
+  };
+  const html = P.buildStoreNoteHTML(store);
+  const codeMatch = html.match(/<code[^>]*>([\s\S]*?)<\/code>/i);
+  assert.ok(codeMatch);
+  // Simulate Zotero ProseMirror stripping <code> and adding inline <span>/<br> inside <pre>
+  const preOnlyHtml = `<h1>ZotMeasure Data</h1><pre><span>${codeMatch[1].slice(0, 20)}</span><br>${codeMatch[1].slice(20)}</pre>`;
+  const parsed = P.extractStoreNoteEnvelope(preOnlyHtml);
+  assert.ok(parsed);
+  assert.equal(parsed.checksumMismatch, false);
+  assert.equal(parsed.attachments.ATT_PRE.K_PRE.label, "PrePlot");
+  assert.equal(parsed.attachments.ATT_PRE.K_PRE.note, "a < b & c");
+
+  // Tampering a value inside <pre> still triggers checksumMismatch
+  const tamperedHtml = preOnlyHtml.replace("PrePlot", "Hacked!");
+  const tampered = P.extractStoreNoteEnvelope(tamperedHtml);
+  assert.ok(tampered);
+  assert.equal(tampered.checksumMismatch, true);
+});
+
+test("export format audit (Layers A-C): structural, numerical, and cross-format validity across all formats", () => {
+  const parseCSV = (text) => {
+    const s = text.startsWith("\uFEFF") ? text.slice(1) : text;
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (inQuotes) {
+        if (ch === '"' && s[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        row.push(field);
+        field = "";
+      } else if (ch === "\n") {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = "";
+      } else if (ch !== "\r") {
+        field += ch;
+      }
+    }
+    if (field.length || row.length) {
+      row.push(field);
+      rows.push(row);
+    }
+    return rows;
+  };
+
+  const cfg = {
+    decimalPlaces: 2,
+    lineColor: "#2ea8e5",
+    lineWidth: 2,
+    showLabels: true,
+    showArea: true,
+    showDeltaXY: true,
+    showSlopeAngle: true,
+    showStats: true,
+    showPolarTernary: true
+  };
+  const edgePlot = {
+    id: 1,
+    label: "=CMD(1), \"A\" | <B> & C% _#$^~",
+    note: "Note with ± 45° μm R²",
+    pageIndex: 0,
+    rectPdf: [0, 0, 200, 150],
+    calibration: {
+      xAxis: { p1: [0, 0], p2: [100, 0], v1: -10, v2: 10, unit: "μm", mode: "linear" },
+      yAxis: { p1: [0, 0], p2: [0, 100], v1: -5, v2: 5, unit: "mV", mode: "linear" },
+      baseline: { points: [[0, 50], [100, 50]] }
+    },
+    axisLinks: { x: { groupId: "grp-audit", mode: "data" } },
+    series: [
+      { id: 1, name: "S1, \"a|b\" <x> & #1", color: "#2ea8e5" },
+      { id: 2, name: "S2_ref%", color: "#e56eee" }
+    ],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "line", points: [[34.3, 18.6], [80, 75]] },
+      { id: 2, type: "polyline", closed: true, points: [[10, 10], [60, 10], [60, 60], [10, 60]] },
+      { id: 3, type: "polyline", closed: false, points: [[0, 50], [50, 90], [100, 50]] },
+      { id: 4, type: "point", seriesId: 1, points: [[25, 25]] },
+      { id: 5, type: "point", seriesId: 1, points: [[75, 75]] },
+      { id: 6, type: "point", seriesId: 2, points: [[50, 50]] },
+      { id: 7, type: "angle", points: [[10, 10], [50, 10], [50, 50]] },
+      { id: 8, type: "circle", points: [[20, 20], [50, 50], [80, 20]] }
+    ]
+  };
+  const peerPlot = {
+    id: 2,
+    label: "Peer Plot",
+    note: "",
+    pageIndex: 0,
+    rectPdf: [0, 200, 200, 350],
+    calibration: {
+      xAxis: { p1: [0, 200], p2: [100, 200], v1: -10, v2: 10, unit: "μm", mode: "linear" },
+      yAxis: { p1: [0, 200], p2: [0, 300], v1: 0, v2: 10, unit: "nA", mode: "linear" }
+    },
+    axisLinks: { x: { groupId: "grp-audit", mode: "data" } },
+    series: [{ id: 1, name: "Peer", color: "#5fb236" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[25, 250]] },
+      { id: 2, type: "point", seriesId: 1, points: [[75, 280]] }
+    ]
+  };
+
+  // Layer A & B: CSV (RFC-4180, uniform columns, BOM, formula guard without breaking negative numbers)
+  const csv = P.buildCSVExport([edgePlot], cfg);
+  assert.ok(csv.startsWith("\uFEFF"));
+  const csvRows = parseCSV(csv);
+  const csvCols = csvRows[0].length;
+  assert.ok(csvRows.length > 1);
+  assert.ok(csvRows[0].includes("AxisGroup"));
+  for (const r of csvRows) assert.equal(r.length, csvCols);
+  assert.ok(csvRows[1][0].startsWith("'=CMD"), `Expected formula prefix, got: ${csvRows[1][0]}`);
+  const xIdx = csvRows[0].indexOf("X");
+  assert.equal(csvRows[1][xIdx], "-3.14", "Negative number must not be formula-prefixed");
+  assert.ok(!csv.includes("NaN") && !csv.includes("Infinity") && !csv.includes("undefined"));
+
+  // Unlinked plot omits AxisGroup column
+  const unlinkedCsv = P.buildCSVExport([{ ...edgePlot, axisLinks: null }], cfg);
+  assert.ok(!parseCSV(unlinkedCsv)[0].includes("AxisGroup"));
+
+  // Points CSV & Synced Wide CSV
+  const ptsCsv = P.buildPointsCSVExport([edgePlot], cfg);
+  assert.ok(ptsCsv.startsWith("\uFEFF"));
+  const ptsRows = parseCSV(ptsCsv);
+  for (const r of ptsRows) assert.equal(r.length, ptsRows[0].length);
+  assert.ok(!ptsCsv.includes("NaN") && !ptsCsv.includes("undefined"));
+
+  const wideCsv = P.buildSyncedWideCSVExport([edgePlot, peerPlot], cfg);
+  assert.ok(wideCsv.startsWith("\uFEFF"));
+  const wideRows = parseCSV(wideCsv);
+  for (const r of wideRows) assert.equal(r.length, wideRows[0].length);
+  assert.ok(!wideCsv.includes("NaN") && !wideCsv.includes("undefined"));
+
+  // TSV clipboard
+  const tsv = P.buildClipboardExport(edgePlot, cfg, "tsv");
+  const tsvLines = tsv.replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
+  for (const r of tsvLines) assert.equal(r.length, tsvLines[0].length);
+  assert.ok(!tsv.includes("NaN") && !tsv.includes("undefined"));
+
+  // Markdown clipboard & full Markdown export
+  const mdClip = P.buildClipboardExport(edgePlot, cfg, "md");
+  assert.ok(!mdClip.includes("NaN") && !mdClip.includes("undefined"));
+  assert.ok(mdClip.includes("\\|"), "Pipe characters must be escaped in Markdown tables");
+  const mdFull = P.buildMarkdownExport([edgePlot], cfg, "Audit");
+  assert.ok(!mdFull.includes("NaN") && !mdFull.includes("undefined"));
+
+  // LaTeX clipboard
+  const tex = P.buildClipboardExport(edgePlot, cfg, "latex");
+  assert.ok(tex.includes("\\begin{tabular}") && tex.includes("\\end{tabular}"));
+  assert.ok(tex.includes("\\%") && tex.includes("\\_") && tex.includes("\\&") && tex.includes("\\#"));
+  assert.ok(!tex.includes("NaN") && !tex.includes("undefined"));
+  for (const rowLine of tex.split("\n").filter((l) => l.includes(" & "))) {
+    assert.ok(rowLine.trim().endsWith("\\\\"));
+  }
+
+  // JSON export & round-trip through parseImportedJSONPlots
+  const jsonOut = P.buildJSONExport([edgePlot], cfg, "Audit");
+  const jsonText = JSON.stringify(jsonOut);
+  assert.ok(!jsonText.includes("NaN") && !jsonText.includes("Infinity") && !jsonText.includes("undefined"));
+  const parsed = P.parseImportedJSONPlots(JSON.parse(jsonText), { config: cfg });
+  assert.equal(parsed.plots.length, 1);
+  assert.equal(parsed.plots[0].measurements.length, edgePlot.measurements.length);
+
+  // SVG plain & with background image
+  const svgPlain = P.buildPlotSVG(edgePlot, cfg).trim();
+  assert.ok(svgPlain.startsWith("<svg") && svgPlain.endsWith("</svg>"));
+  assert.ok(!svgPlain.includes("NaN") && !svgPlain.includes("undefined"));
+  assert.ok(!svgPlain.includes("<script"));
+  const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const svgBg = P.buildPlotSVG(edgePlot, cfg, { backgroundDataUrl: tinyPng });
+  assert.ok(svgBg.includes(tinyPng));
+  assert.ok(!svgBg.includes("<script"));
+
+  // Child Note summary HTML
+  const noteHtml = P.buildSummaryNoteHTML([edgePlot], cfg, "Audit");
+  assert.ok(noteHtml.includes("&lt;B&gt;") && noteHtml.includes("&amp;"));
+  assert.ok(!noteHtml.includes("<B>") && !noteHtml.includes("<script"));
+  assert.ok(!noteHtml.includes("NaN") && !noteHtml.includes("undefined"));
+
+  // Layer C: Cross-format ID consistency (every measurement ID 1..8 appears in CSV, TSV, MD, LaTeX, JSON, HTML)
+  const expectedIds = edgePlot.measurements.map((m) => String(m.id));
+  const idIdx = csvRows[0].indexOf("ID");
+  const csvIds = new Set(csvRows.slice(1).map((r) => r[idIdx]));
+  const tsvIdIdx = tsvLines[0].indexOf("ID");
+  const tsvIds = new Set(tsvLines.slice(1).map((r) => r[tsvIdIdx]));
+  const jsonIds = new Set(jsonOut.plots[0].measurements.map((m) => String(m.id)));
+  for (const id of expectedIds) {
+    assert.ok(csvIds.has(id), `CSV missing ID ${id}`);
+    assert.ok(tsvIds.has(id), `TSV missing ID ${id}`);
+    assert.ok(jsonIds.has(id), `JSON missing ID ${id}`);
+    assert.ok(mdClip.includes(`| ${id} |`), `MD missing ID ${id}`);
+    assert.ok(noteHtml.includes(`<td>${id}</td>`), `HTML missing ID ${id}`);
+  }
+});
+
+test("multi-select nudgeSelectedTarget and deleteSelectedMeasurement operate as atomic batch with undo", () => {
+  const sb = loadBootstrapSandbox(["modules/math.js", "modules/actions.js", "modules/overlay-input.js"]);
+  const P2 = sb.ZotMeasurePlugin;
+  const reader = { id: "multi-sel" };
+  const plot = {
+    id: 1,
+    label: "MPlot",
+    pageIndex: 0,
+    rectPdf: [0, 0, 200, 200],
+    calibration: {},
+    series: [{ id: 1, name: "S1", color: "#2ea8e5" }],
+    activeSeriesId: 1,
+    dirty: false,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[10, 20]] },
+      { id: 2, type: "point", seriesId: 1, points: [[30, 40]] },
+      { id: 3, type: "point", seriesId: 1, points: [[50, 60]] },
+      { id: 4, type: "line", points: [[0, 0], [10, 10]] }
+    ]
+  };
+  const session = {
+    reader,
+    tool: "select",
+    plots: [plot],
+    activePlotId: 1,
+    nextPlotId: 2,
+    selectedTarget: { plotId: 1, kind: "meas", measIndex: 3, pointIndex: 0, desc: "Line" },
+    selectedTargets: [
+      { plotId: 1, kind: "meas", measIndex: 0, pointIndex: 0, desc: "P1" },
+      { plotId: 1, kind: "meas", measIndex: 3, pointIndex: 0, desc: "Line" }
+    ],
+    undoStack: [],
+    redoStack: [],
+    hudPopoverEl: null
+  };
+  P2.sessions.set(reader, session);
+  P2.renderAllOverlays = () => {};
+  P2.updateHUD = () => {};
+  P2.showToast = () => {};
+
+  // 1. Batch nudge shifts all selected measurements in 1 undo step
+  P2.nudgeSelectedTarget(session, 5, -2);
+  assert.equal(session.undoStack.length, 1);
+  assert.equal(plot.dirty, true);
+  assert.deepEqual(Array.from(plot.measurements[0].points[0]), [15, 18]);
+  assert.deepEqual(Array.from(plot.measurements[1].points[0]), [30, 40]); // untouched
+  assert.deepEqual(Array.from(plot.measurements[3].points[0]), [5, -2]);
+  assert.deepEqual(Array.from(plot.measurements[3].points[1]), [15, 8]);
+
+  // 2. Batch delete removes indices in descending order, renumbers remaining points, and clears selection
+  P2.deleteSelectedMeasurement(reader);
+  assert.equal(session.undoStack.length, 2);
+  assert.equal(session.selectedTarget, null);
+  assert.equal(session.selectedTargets.length, 0);
+  assert.equal(session.plots[0].measurements.length, 2);
+  assert.deepEqual(Array.from(session.plots[0].measurements, (m) => m.id), [1, 2]); // renumbered
+
+  // 3. Single Undo restores both deleted measurements cleanly
+  P2.undoLast(reader);
+  assert.equal(session.plots[0].measurements.length, 4);
+  assert.deepEqual(Array.from(session.plots[0].measurements[0].points[0]), [15, 18]);
+  assert.deepEqual(Array.from(session.plots[0].measurements[3].points[1]), [15, 8]);
 });

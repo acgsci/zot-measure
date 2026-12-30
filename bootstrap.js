@@ -1,7 +1,7 @@
 /* global Zotero, Cu, Components, ChromeUtils, Services */
 
 var PLUGIN_ID = "zot-measure@acgsci.github.io";
-var PLUGIN_VERSION = "1.8.0";
+var PLUGIN_VERSION = "1.9.11";
 var BUTTON_GROUP_ID = "zotero-zot-measure-group";
 var BUTTON_ID = "zotero-zot-measure-btn";
 var MENU_BTN_ID = "zotero-zot-measure-menu-btn";
@@ -22,6 +22,7 @@ var TOOL_LABELS = {
   calibHomography: "4-Pt Warp",
   calibPolar: "Polar",
   calibTernary: "Tern",
+  calibBaseline: "Baseline",
   line: "Line",
   polyline: "Polyline",
   point: "Point",
@@ -32,14 +33,13 @@ var TOOL_LABELS = {
 
 var TOOL_HOTKEYS = {
   select: "s",
-  area: "a",
   scale: "b",
   calibX: "x",
   calibY: "y",
   line: "l",
   polyline: "o",
   point: "p",
-  angle: "n",
+  angle: "a",
   circle: "c"
 };
 
@@ -51,6 +51,7 @@ var TOOL_SHORT_LABELS = {
   calibHomography: "Warp",
   calibPolar: "Polar",
   calibTernary: "Tern",
+  calibBaseline: "Base",
   line: "Line",
   polyline: "Poly",
   point: "Point",
@@ -59,6 +60,9 @@ var TOOL_SHORT_LABELS = {
   select: "Select",
   linkAnchor: "Anchor"
 };
+
+var CALIB_TOOLS = ["scale", "calibX", "calibY", "calibY2", "calibHomography", "calibPolar", "calibTernary", "calibBaseline"];
+var MEAS_TOOLS = ["select", "point", "line", "polyline", "angle", "circle"];
 
 var SERIES_COLORS = [
   "#2ea8e5",
@@ -75,7 +79,8 @@ var CALIB_EXTRA_COLORS = {
   y2Axis: "#f59e0b",
   homography: "#a855f7",
   polar: "#06b6d4",
-  ternary: "#ec4899"
+  ternary: "#ec4899",
+  baseline: "#14b8a6"
 };
 
 var VIEWER_INPUT_EVENTS = [
@@ -93,8 +98,12 @@ var ZotMeasurePlugin = {
   _modulesLoaded: false,
   injectedElements: new Set(),
   toolbarShortcutListeners: new Map(),
+  readerAnnClickListeners: new Map(),
+  readerToolbarRefs: new WeakMap(),
   sessions: new WeakMap(),
   allSessions: new Set(),
+  docStates: new Map(),
+  _syncingSiblings: false,
 
 
   init({ id, rootURI }) {
@@ -156,6 +165,26 @@ var ZotMeasurePlugin = {
       }
     }
     return JSON.parse(JSON.stringify(value));
+  },
+
+  clearSelection(session) {
+    if (!session) return;
+    session.selectedTarget = null;
+    session.selectedTargets = [];
+  },
+
+  getSelectedTargets(session) {
+    if (!session) return [];
+    if (Array.isArray(session.selectedTargets) && session.selectedTargets.length) {
+      return session.selectedTargets;
+    }
+    return session.selectedTarget ? [session.selectedTarget] : [];
+  },
+
+  scheduleInSession(session, fn, ms = 0) {
+    const win = session?.viewerWin || Zotero.getMainWindow?.();
+    const sched = typeof win?.setTimeout === "function" ? win.setTimeout.bind(win) : setTimeout;
+    return sched(fn, ms);
   },
 
   cloneSessionSnapshot(session) {
@@ -316,11 +345,18 @@ var ZotMeasurePlugin = {
       } catch (_) {}
     }
     this.toolbarShortcutListeners.clear();
+    for (const [doc, handler] of this.readerAnnClickListeners.entries()) {
+      try {
+        doc.removeEventListener("click", handler, true);
+      } catch (_) {}
+    }
+    this.readerAnnClickListeners.clear();
 
     for (const session of Array.from(this.allSessions)) {
       this.destroySession(session);
     }
     this.allSessions.clear();
+    this.docStates.clear();
 
     for (const el of this.injectedElements) {
       try {
@@ -413,19 +449,7 @@ var ZotMeasurePlugin = {
     return cfg;
   },
 
-  async findViewerContext(reader, toolbarDoc) {
-    const primaryView = reader?._internalReader?._primaryView;
-    if (primaryView?.initializedPromise) {
-      try {
-        await Promise.race([
-          primaryView.initializedPromise,
-          new Promise((resolve) => setTimeout(resolve, 5000))
-        ]);
-      } catch (_) {
-        // Continue
-      }
-    }
-
+  probeViewerContext(reader, toolbarDoc) {
     const candidateWins = [
       reader?._internalReader?._primaryView?._iframeWindow,
       reader?._iframeWindow,
@@ -462,6 +486,25 @@ var ZotMeasurePlugin = {
     return null;
   },
 
+  async findViewerContext(reader, toolbarDoc) {
+    const immediate = this.probeViewerContext(reader, toolbarDoc);
+    if (immediate) return immediate;
+
+    const primaryView = reader?._internalReader?._primaryView;
+    if (primaryView?.initializedPromise) {
+      try {
+        await Promise.race([
+          primaryView.initializedPromise,
+          new Promise((resolve) => setTimeout(resolve, 5000))
+        ]);
+      } catch (_) {
+        // Continue
+      }
+    }
+
+    return this.probeViewerContext(reader, toolbarDoc);
+  },
+
   async ensureSession(reader, toolbarDoc, toolbarBtn) {
     let session = this.sessions.get(reader);
     if (session && session.viewerDoc?.defaultView && !session.viewerDoc.defaultView.closed) {
@@ -475,8 +518,12 @@ var ZotMeasurePlugin = {
       return null;
     }
 
+    const itemID = this.getReaderItemID(reader);
+    const docState = this.getOrCreateDocState(itemID);
+
     session = {
       reader,
+      itemID,
       toolbarDoc,
       toolbarBtn: toolbarBtn || toolbarDoc?.getElementById(BUTTON_ID) || null,
       viewerWin: ctx.viewerWin,
@@ -490,17 +537,13 @@ var ZotMeasurePlugin = {
       tool: "area", // Step 1: select a plot area first
       displayMode: "smart", // "smart" (last + hover) | "all" | "marks" | "off"
       axisGuidesActive: false,
-      linkedGuidesActive: true,
+      linkedGuidesActive: false,
       syncSampleActive: false,
-      axisGroups: Object.create(null),
       _pendingAxisLink: null,
       hoveredMeas: null,
       hoverPt: null,
       hoverPageIndex: null,
-      nextPlotId: 1,
-      plots: [], // { id, label, note, pageIndex, rectPdf, calibration, measurements, savedAreaKey, dirty, createdAt }
       activePlotId: null,
-      importedOnce: false,
       draft: null, // { pageIndex, plotId, tool, points: [[x,y],...], hoverPt: [x,y] | null }
       overlays: new Map(), // pageIndex -> { pageEl, svg, pageWidth, pageHeight }
       hudEl: null,
@@ -515,17 +558,20 @@ var ZotMeasurePlugin = {
       eventListeners: [],
       cKeyHeld: false,
       loupeActive: Boolean(this.getConfig().loupeEnabled),
+      loupeMode: this.getConfig().loupeEnabled ? "pdf" : "off",
       curveSnapActive: Boolean(this.getConfig().curveSnapEnabled),
       regressionActive: false,
       activeYAxis: "y1",
       selectedTarget: null,
+      selectedTargets: [],
       dragState: null,
-      undoStack: [],
-      redoStack: [],
       loupeEl: null,
       loupeCanvas: null,
       hudPos: null,
+      secondaryPane: null,
+      _splitViewObserver: null,
       keyHandler: null,
+      keyPressHandler: null,
       keyUpHandler: null,
       blurHandler: null,
       viewerInputHandler: null,
@@ -533,10 +579,107 @@ var ZotMeasurePlugin = {
       selectionChangeHandler: null
     };
 
+    this.bindSessionDocState(session, docState);
     this.attachViewerObservers(session);
     this.sessions.set(reader, session);
     this.allSessions.add(session);
     return session;
+  },
+
+  getReaderItemID(reader) {
+    return reader?.itemID ?? reader?._itemID ?? reader?._internalReader?._itemID ?? null;
+  },
+
+  getOrCreateDocState(itemID) {
+    const createState = (id) => ({
+      itemID: id,
+      plots: [],
+      nextPlotId: 1,
+      axisGroups: Object.create(null),
+      importedOnce: false,
+      undoStack: [],
+      redoStack: [],
+      storeHealth: null
+    });
+    if (itemID == null) return createState(null);
+    let state = this.docStates.get(itemID);
+    if (!state) {
+      state = createState(itemID);
+      this.docStates.set(itemID, state);
+    }
+    return state;
+  },
+
+  bindSessionDocState(session, docState) {
+    session._docState = docState;
+    const sharedKeys = [
+      "plots",
+      "nextPlotId",
+      "axisGroups",
+      "importedOnce",
+      "undoStack",
+      "redoStack",
+      "storeHealth"
+    ];
+    const props = {};
+    for (const k of sharedKeys) {
+      props[k] = {
+        enumerable: true,
+        configurable: true,
+        get() {
+          return this._docState[k];
+        },
+        set(v) {
+          this._docState[k] = v;
+        }
+      };
+    }
+    Object.defineProperties(session, props);
+  },
+
+  getSiblingSessions(session) {
+    if (!session || session.itemID == null) return [];
+    const out = [];
+    for (const s of this.allSessions) {
+      if (s !== session && s.itemID === session.itemID && s.viewerWin && !s.viewerWin.closed) {
+        out.push(s);
+      }
+    }
+    return out;
+  },
+
+  syncSiblingSessions(sourceSession, pageIndex = null) {
+    if (!sourceSession || this._syncingSiblings) return;
+    const siblings = this.getSiblingSessions(sourceSession);
+    if (!siblings.length) return;
+    this._syncingSiblings = true;
+    try {
+      for (const sib of siblings) {
+        if (sib.activePlotId != null && !sib.plots.some((p) => p.id === sib.activePlotId)) {
+          sib.activePlotId = sib.plots.length ? sib.plots[sib.plots.length - 1].id : null;
+          this.clearSelection(sib);
+        }
+        if (sib.draft && sib.draft.plotId != null && !sib.plots.some((p) => p.id === sib.draft.plotId)) {
+          sib.draft = null;
+        }
+        if (sib.active) {
+          if (pageIndex != null) {
+            const panes = this.getAllPanes?.(sib) || [sib];
+            const hasOverlay = panes.some((p) => p?.overlays?.has?.(pageIndex));
+            if (hasOverlay) {
+              this.renderPageOverlay?.(sib, pageIndex, { skipSiblings: true });
+            } else if (sib.viewerDoc?.querySelector?.(`#viewer .page[data-page-number="${pageIndex + 1}"]`)) {
+              this.syncPageOverlays?.(sib, { forceRender: true });
+            }
+          } else {
+            this.renderAllOverlays?.(sib);
+          }
+          this.updateHUD?.(sib);
+        }
+      }
+    } finally {
+      this._syncingSiblings = false;
+    }
   },
 
   safeCall(fn) {
@@ -575,17 +718,51 @@ var ZotMeasurePlugin = {
       this.safeCall(() => {
         session.viewerWin?.removeEventListener("keydown", session.keyHandler, true);
         session.viewerDoc?.removeEventListener("keydown", session.keyHandler, true);
+        session.toolbarDoc?.defaultView?.removeEventListener?.("keydown", session.keyHandler, true);
         session.toolbarDoc?.removeEventListener("keydown", session.keyHandler, true);
       });
       session.keyHandler = null;
+    }
+    if (session.keyPressHandler) {
+      this.safeCall(() => {
+        session.viewerWin?.removeEventListener("keypress", session.keyPressHandler, true);
+        session.viewerDoc?.removeEventListener("keypress", session.keyPressHandler, true);
+        session.toolbarDoc?.defaultView?.removeEventListener?.("keypress", session.keyPressHandler, true);
+        session.toolbarDoc?.removeEventListener("keypress", session.keyPressHandler, true);
+      });
+      session.keyPressHandler = null;
     }
     if (session.keyUpHandler) {
       this.safeCall(() => {
         session.viewerWin?.removeEventListener("keyup", session.keyUpHandler, true);
         session.viewerDoc?.removeEventListener("keyup", session.keyUpHandler, true);
+        session.toolbarDoc?.defaultView?.removeEventListener?.("keyup", session.keyUpHandler, true);
         session.toolbarDoc?.removeEventListener("keyup", session.keyUpHandler, true);
       });
       session.keyUpHandler = null;
+    }
+    if (session._topKeyHandler && session._topKeyWin) {
+      this.safeCall(() => {
+        session._topKeyWin.removeEventListener("keydown", session._topKeyHandler, true);
+      });
+      session._topKeyHandler = null;
+    }
+    if (session._topKeyPressHandler && session._topKeyWin) {
+      this.safeCall(() => {
+        session._topKeyWin.removeEventListener("keypress", session._topKeyPressHandler, true);
+      });
+      session._topKeyPressHandler = null;
+    }
+    if (session._topKeyUpHandler && session._topKeyWin) {
+      this.safeCall(() => {
+        session._topKeyWin.removeEventListener("keyup", session._topKeyUpHandler, true);
+      });
+      session._topKeyUpHandler = null;
+    }
+    session._topKeyWin = null;
+    if (session._pointerLeaveCleanup) {
+      this.safeCall(() => session._pointerLeaveCleanup());
+      session._pointerLeaveCleanup = null;
     }
     if (session.blurHandler) {
       this.safeCall(() => session.viewerWin?.removeEventListener("blur", session.blurHandler, true));
@@ -607,14 +784,19 @@ var ZotMeasurePlugin = {
     this.removePdfViewInputGuard?.(session);
     session._wasBlocking = false;
     session._suppressUntilUp = false;
-    this.safeCall(() => session.viewerDoc?.documentElement?.classList?.remove(ACTIVE_CLASS));
+    this.safeCall(() => {
+      session.viewerDoc?.documentElement?.classList?.remove(ACTIVE_CLASS);
+      session.viewerDoc?.documentElement?.classList?.remove("zotero-zot-measure-crosshair");
+    });
 
-    const eb = session.pdfApp?.eventBus;
-    if (eb && typeof eb.off === "function") {
-      for (const [evName, fn] of session.eventListeners) {
-        this.safeCall(() => eb.off(evName, fn));
+    this.safeCall(() => {
+      const eb = session.pdfApp?.eventBus;
+      if (eb && typeof eb.off === "function") {
+        for (const [evName, fn] of session.eventListeners) {
+          this.safeCall(() => eb.off(evName, fn));
+        }
       }
-    }
+    });
     session.eventListeners = [];
 
     this.closeCursorMenu?.(session);
@@ -628,6 +810,11 @@ var ZotMeasurePlugin = {
       this.safeCall(() => session._annSelectCleanup());
       session._annSelectCleanup = null;
     }
+    if (session._splitViewObserver) {
+      this.safeCall(() => session._splitViewObserver.disconnect());
+      session._splitViewObserver = null;
+    }
+    this.detachSecondaryPane?.(session);
     if (session.toolCursorEl) {
       this.safeCall(() => session.toolCursorEl.remove());
       this.injectedElements.delete(session.toolCursorEl);
@@ -659,6 +846,17 @@ var ZotMeasurePlugin = {
         session.toolbarBtn.style.backgroundColor = "";
       });
     }
+    this.allSessions.delete(session);
+    if (session.itemID != null) {
+      let hasRemaining = false;
+      for (const s of this.allSessions) {
+        if (s.itemID === session.itemID) {
+          hasRemaining = true;
+          break;
+        }
+      }
+      if (!hasRemaining) this.docStates.delete(session.itemID);
+    }
   },
 
   getActivePlot(session) {
@@ -669,6 +867,24 @@ var ZotMeasurePlugin = {
   getPlotsOnPage(session, pageIndex) {
     if (!session) return [];
     return session.plots.filter((p) => p.pageIndex === pageIndex);
+  },
+
+  getSortedPlots(session) {
+    if (!session?.plots?.length) return [];
+    const getCenter = (p) => {
+      const r = Array.isArray(p?.rectPdf) && p.rectPdf.length >= 4 ? p.rectPdf : [0, 0, 0, 0];
+      return [(Number(r[0]) + Number(r[2])) / 2, (Number(r[1]) + Number(r[3])) / 2];
+    };
+    return session.plots.slice().sort((a, b) => {
+      const pageDiff = (Number(a.pageIndex) || 0) - (Number(b.pageIndex) || 0);
+      if (pageDiff !== 0) return pageDiff;
+      const [ax, ay] = getCenter(a);
+      const [bx, by] = getCenter(b);
+      if (Math.abs(ay - by) > 24) return by - ay;
+      if (Math.abs(ax - bx) > 1e-6) return bx - ax;
+      if (Math.abs(ay - by) > 1e-6) return by - ay;
+      return (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
   },
 
   ensurePlotSeries(plot, config = null) {
@@ -894,19 +1110,6 @@ var ZotMeasurePlugin = {
     }
   },
 
-  getPromptService() {
-    if (typeof Services !== "undefined" && Services?.prompt) {
-      return Services.prompt;
-    }
-    try {
-      return Components.classes[
-        "@mozilla.org/embedcomp/prompt-service;1"
-      ].getService(Components.interfaces.nsIPromptService);
-    } catch (_) {
-      return null;
-    }
-  },
-
   showToast(message, durationMs = 3000) {
     const mainWin = Zotero.getMainWindow();
     const options = { closeOnClick: true };
@@ -918,6 +1121,24 @@ var ZotMeasurePlugin = {
       mainWin && mainWin.windowState === mainWin.STATE_MINIMIZED;
     if (!isMinimized) win.show();
     win.startCloseTimer(durationMs);
+  },
+
+  onMainWindowLoad(win) {
+    this.safeCall(() => {
+      if (win?.document) this.attachShortcutToDocument?.(win.document);
+    });
+  },
+
+  onMainWindowUnload(win) {
+    this.safeCall(() => {
+      const doc = win?.document;
+      if (!doc || !this.toolbarShortcutListeners) return;
+      const fn = this.toolbarShortcutListeners.get(doc);
+      if (fn) {
+        doc.removeEventListener("keydown", fn, true);
+        this.toolbarShortcutListeners.delete(doc);
+      }
+    });
   }
 };
 
@@ -926,6 +1147,14 @@ function install() {}
 function startup({ id, rootURI }) {
   ZotMeasurePlugin.init({ id, rootURI });
   ZotMeasurePlugin.startup();
+}
+
+function onMainWindowLoad({ window }) {
+  ZotMeasurePlugin.onMainWindowLoad?.(window);
+}
+
+function onMainWindowUnload({ window }) {
+  ZotMeasurePlugin.onMainWindowUnload?.(window);
 }
 
 function shutdown() {

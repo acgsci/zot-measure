@@ -102,7 +102,7 @@ Object.assign(ZotMeasurePlugin, {
     };
   },
 
-  async pickSaveFile(defaultName, ext, label) {
+  resolveFilePickerClass() {
     let FilePickerClass = null;
     try {
       const mod = ChromeUtils.importESModule(
@@ -118,7 +118,11 @@ Object.assign(ZotMeasurePlugin, {
     if (!FilePickerClass) {
       throw new Error("Zotero FilePicker module is unavailable.");
     }
+    return FilePickerClass;
+  },
 
+  async pickSaveFile(defaultName, ext, label) {
+    const FilePickerClass = this.resolveFilePickerClass();
     const fp = new FilePickerClass();
     fp.init(Zotero.getMainWindow(), `Export ${label}`, fp.modeSave);
     fp.appendFilter(label, `*.${ext}`);
@@ -126,6 +130,16 @@ Object.assign(ZotMeasurePlugin, {
     fp.defaultExtension = ext;
     const res = await fp.show();
     if (res !== fp.returnOK && res !== fp.returnReplace) return null;
+    return fp.file;
+  },
+
+  async pickOpenFile(ext, label) {
+    const FilePickerClass = this.resolveFilePickerClass();
+    const fp = new FilePickerClass();
+    fp.init(Zotero.getMainWindow(), `Import ${label}`, fp.modeOpen);
+    fp.appendFilter(label, `*.${ext}`);
+    const res = await fp.show();
+    if (res !== fp.returnOK) return null;
     return fp.file;
   },
 
@@ -701,7 +715,7 @@ Object.assign(ZotMeasurePlugin, {
       : (typeof PLUGIN_ID !== "undefined" ? PLUGIN_ID : "zot-measure@acgsci.github.io");
     const pluginVersion = typeof this.getPluginVersion === "function"
       ? this.getPluginVersion()
-      : (typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.8.0");
+      : (typeof PLUGIN_VERSION !== "undefined" ? PLUGIN_VERSION : "1.9.0");
     return {
       format: "zot-measure-export",
       schemaVersion: 1,
@@ -798,7 +812,12 @@ Object.assign(ZotMeasurePlugin, {
         return;
       }
       try {
-        await IOUtils.write(filePath, bytes);
+        const ioUtils = typeof IOUtils !== "undefined" ? IOUtils : Zotero.getMainWindow?.()?.IOUtils;
+        if (!ioUtils || typeof ioUtils.write !== "function") {
+          this.showToast("IOUtils.write is unavailable in this Zotero version.", 4000);
+          return;
+        }
+        await ioUtils.write(filePath, bytes);
       } catch (err) {
         this.showToast(`Failed to write PNG file: ${err?.message || err}`, 3500);
         return;
@@ -1020,6 +1039,15 @@ Object.assign(ZotMeasurePlugin, {
           addDot(sx, sy, 2.8, "#ec4899");
           addLabel(sx, sy < h / 2 ? sy - 5 : sy + 11, String(tLabels[i] || ""), "#ec4899");
         }
+      }
+      if (cal.baseline?.points?.length >= 2) {
+        const sPts = cal.baseline.points.map(toSvg);
+        const ptsAttr = sPts.map((p) => `${p[0]},${p[1]}`).join(" ");
+        els.push(`  <polyline points="${ptsAttr}" fill="none" stroke="#14b8a6" stroke-width="1.4" stroke-dasharray="5,3"/>`);
+        for (const [sx, sy] of sPts) addDot(sx, sy, 2.4, "#14b8a6");
+        const mid = Math.floor(sPts.length / 2);
+        const prev = Math.max(0, mid - 1);
+        addLabel((sPts[mid][0] + sPts[prev][0]) / 2, (sPts[mid][1] + sPts[prev][1]) / 2 - 5, "Baseline", "#14b8a6");
       }
     }
 

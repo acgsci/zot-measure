@@ -2,6 +2,27 @@
 // HUD popovers, calibration dialogs, inline rename, color picker & keyboard-isolated text fields
 
 Object.assign(ZotMeasurePlugin, {
+  getActiveDialogEl(session) {
+    return (
+      (session?.calibPopoverEl?.isConnected && session.calibPopoverEl) ||
+      (session?.hudPopoverEl?.isConnected && session.hudPopoverEl) ||
+      (session?.cursorMenuMode === "series-color" && session?.cursorMenuEl?.isConnected && session.cursorMenuEl) ||
+      null
+    );
+  },
+
+  restoreViewerFocusAfterDialog(session, doc) {
+    const targetDoc = doc || session?.viewerDoc;
+    try {
+      const container = targetDoc?.getElementById?.("viewerContainer");
+      if (container && typeof container.focus === "function") {
+        container.focus({ preventScroll: true });
+        return;
+      }
+      targetDoc?.defaultView?.focus?.();
+    } catch (_) {}
+  },
+
   isolateTextPopoverEvents(pop) {
     if (!pop) return;
     const stop = (ev) => {
@@ -14,21 +35,62 @@ Object.assign(ZotMeasurePlugin, {
     ]) {
       pop.addEventListener(evName, stop);
     }
+    const swallowTab = (ev) => {
+      if (ev.key !== "Tab" && ev.code !== "Tab") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation?.();
+    };
+    pop.addEventListener("keypress", swallowTab, true);
+    pop.addEventListener("keyup", swallowTab, true);
   },
 
   trapDialogTab(doc, pop, ev) {
-    if (ev.key !== "Tab") return false;
-    const focusables = Array.from(pop.querySelectorAll("input:not(:disabled), select:not(:disabled), button:not(:disabled)"));
-    if (!focusables.length) return false;
+    if (ev.key !== "Tab" && ev.code !== "Tab") return false;
     ev.preventDefault();
     ev.stopPropagation();
-    const idx = focusables.indexOf(doc.activeElement);
+    ev.stopImmediatePropagation?.();
+    if (ev.type && ev.type !== "keydown") return true;
+    const focusables = Array.from(
+      pop.querySelectorAll("input:not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled)")
+    ).filter((el) => {
+      if (el.hidden) return false;
+      if (typeof el.getBoundingClientRect === "function") {
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 && rect.height <= 0) return false;
+      }
+      return el.offsetParent !== null || el === doc?.activeElement;
+    });
+    if (!focusables.length) return true;
+    let idx = focusables.indexOf(doc.activeElement);
+    if (idx === -1) idx = focusables.indexOf(ev.target);
     const nextIdx = ev.shiftKey
       ? (idx <= 0 ? focusables.length - 1 : idx - 1)
       : (idx === -1 || idx >= focusables.length - 1 ? 0 : idx + 1);
     const target = focusables[nextIdx];
-    target.focus();
-    if (target.tagName === "INPUT" && typeof target.select === "function") target.select();
+    const focusTarget = () => {
+      try {
+        target.focus();
+        if (target.tagName === "INPUT" && typeof target.select === "function") target.select();
+      } catch (_) {}
+    };
+    focusTarget();
+    const reclaim = () => {
+      try {
+        if (!pop.isConnected) return;
+        const cur = doc?.activeElement;
+        if (cur === target || pop.contains(cur)) {
+          const topActive = doc?.defaultView?.top?.document?.activeElement;
+          if (!topActive || topActive === doc?.defaultView?.frameElement || pop.contains(topActive)) return;
+        }
+        focusTarget();
+      } catch (_) {}
+    };
+    Promise.resolve().then(reclaim);
+    const sched = typeof doc?.defaultView?.setTimeout === "function"
+      ? doc.defaultView.setTimeout.bind(doc.defaultView)
+      : setTimeout;
+    sched(reclaim, 0);
     return true;
   },
 
@@ -53,23 +115,24 @@ Object.assign(ZotMeasurePlugin, {
     const cfg = this.getConfig();
     const items = [
       { header: "Workflow & I/O" },
-      { helpLabel: "Plot Area", key: "1 / A" },
+      { helpLabel: "Plot Area", key: "1" },
       { helpLabel: "Calibrate Menu", key: "2" },
       { helpLabel: "Measure Menu", key: "3" },
       { helpLabel: "Save Active Plot", key: "4" },
-      { helpLabel: "Import from Zotero", key: "5" },
+      { helpLabel: "Import Menu (Zotero / JSON)", key: "5" },
       { helpLabel: "Export Menu", key: "6" },
       "---",
       { header: "Direct Tools" },
       { helpLabel: "Select / Scale / Cal X / Cal Y", key: "S B X Y" },
-      { helpLabel: "Line / Poly / Point / Angle / Circle", key: "L O P N C" },
+      { helpLabel: "Line / Poly / Point / Angle / Circle", key: "L O P A C" },
       "---",
       { header: "Navigation & View" },
       { helpLabel: "Prev / Next Plot", key: "[ / ]" },
       { helpLabel: "Prev / Next Series", key: ", / ." },
       { helpLabel: "Collapse / Expand HUD", key: "M" },
       { helpLabel: "Display / Loupe / Snap / Close", key: `${cfg.hotkeyDisplay || "H"} ${cfg.hotkeyLoupe || "Z"} ${cfg.hotkeyCurveSnap || "F"} ${cfg.hotkeyClose || "E"}`.toUpperCase() },
-      { helpLabel: "Guides / Linked / Sync / Reg", key: "G / L / S / R" },
+      { helpLabel: "Guides / Linked / Sync / Reg", key: "G / Shift+G / Shift+S / R" },
+      { helpLabel: "Link Axis to Plot", key: "K" },
       { helpLabel: "This Help (or Esc to close)", key: "?" }
     ];
     this.openActionMenu(session, "help", session.hudRefs?.helpBtn || session.hudEl, items, { anchorMode: "center" });
@@ -89,17 +152,29 @@ Object.assign(ZotMeasurePlugin, {
       ["y2Axis", `Edit Y2-Axis (${cal.y2Axis?.v1}→${cal.y2Axis?.v2}${cal.y2Axis?.unit ? " " + cal.y2Axis.unit : ""})`],
       ["homography", "Edit 4-Pt Perspective Warp"],
       ["polar", `Edit Polar (rMax=${cal.polar?.rMax})`],
-      ["ternary", `Edit Ternary (${(cal.ternary?.labels || []).join("/")})`]
+      ["ternary", `Edit Ternary (${(cal.ternary?.labels || []).join("/")})`],
+      ["baseline", `Clear AUC Baseline (${cal.baseline?.points?.length || 0} pts)`]
     ];
-    const present = labels.filter(([k]) => Boolean(cal?.[k]));
+    const present = labels.filter(([k]) => (k === "baseline" ? Boolean(cal?.baseline?.points?.length >= 2) : Boolean(cal?.[k])));
     const linkSummary = typeof this.formatPlotLinkSummary === "function" ? this.formatPlotLinkSummary(session, plot) : "";
     if (!present.length && !linkSummary) {
       this.showToast("No calibration placed on the active plot yet.", 2500);
       return;
     }
+    const runCalEdit = (key) => {
+      if (key === "baseline") {
+        this.pushHistory(session, "Clear Baseline");
+        delete plot.calibration.baseline;
+        plot.dirty = true;
+        this.renderPageOverlay(session, plot.pageIndex);
+        this.updateHUD(session, `${plot.label}: AUC Baseline cleared`);
+        return;
+      }
+      this.editCalibrationByKey(session, plot, key);
+    };
     const resolvedAnchor = anchorEl || session.hudEl || null;
-    if ((present.length === 1 && !linkSummary) || !resolvedAnchor) {
-      if (present.length) this.editCalibrationByKey(session, plot, present[0][0]);
+    if ((present.length === 1 && !linkSummary && present[0][0] !== "baseline") || !resolvedAnchor) {
+      if (present.length) runCalEdit(present[0][0]);
       else if (linkSummary) this.unlinkPlotAxes(session, plot);
       return;
     }
@@ -110,7 +185,7 @@ Object.assign(ZotMeasurePlugin, {
       [
         ...present.map(([key, label]) => ({
           label,
-          onClick: () => this.editCalibrationByKey(session, plot, key)
+          onClick: () => runCalEdit(key)
         })),
         ...(linkSummary
           ? ["---", { label: `Unlink Axes (${linkSummary})`, onClick: () => this.unlinkPlotAxes(session, plot) }]
@@ -129,15 +204,16 @@ Object.assign(ZotMeasurePlugin, {
       this.showToast("Select a target Plot Area first.", 2500);
       return;
     }
-    const eligible = session.plots.filter((p) => {
-      if (p.id === activePlot.id) return false;
-      const c = p.calibration;
-      return Boolean(c?.xAxis || c?.yAxis || c?.y2Axis || c?.homography?.H);
-    });
+    const ordered = typeof this.getSortedPlots === "function" ? this.getSortedPlots(session) : session.plots;
+    const eligible = ordered.filter((p) => p.id !== activePlot.id);
     if (!eligible.length) {
-      this.showToast("Calibrate another plot's X or Y axis first before linking.", 3500);
+      this.showToast("Create at least 2 Plot Areas before linking axes.", 3500);
       return;
     }
+    const hasAxisAny = (p) => {
+      const c = p?.calibration;
+      return Boolean(c?.xAxis || c?.yAxis || c?.y2Axis || c?.homography?.H);
+    };
     this.openCalibrationPopover(session, {
       title: `Link Axis (${activePlot.label})`,
       fields: [
@@ -146,7 +222,10 @@ Object.assign(ZotMeasurePlugin, {
           label: "Source Plot",
           type: "select",
           value: String(eligible[0].id),
-          options: eligible.map((p) => [String(p.id), `${p.label} (p.${p.pageIndex + 1})`])
+          options: eligible.map((p) => [
+            String(p.id),
+            `${p.label} (p.${p.pageIndex + 1}${hasAxisAny(p) ? "" : ", uncal"})`
+          ])
         },
         {
           name: "linkType",
@@ -163,37 +242,120 @@ Object.assign(ZotMeasurePlugin, {
         },
         {
           name: "alignMode",
-          label: "Alignment",
+          label: "Calibration Sharing",
           type: "select",
           value: "data",
           options: [
-            ["stacked", "Stacked / Same Line"],
-            ["offset", "Offset (1 Anchor Click)"],
-            ["data", "Use Own Calibration"]
+            ["stacked", "Aligned Panels (Share Axis)"],
+            ["offset", "Same Scale, Shifted (1-Pt Anchor)"],
+            ["data", "Independent Axes (Link Values Only)"]
           ]
         },
         {
           name: "transformType",
-          label: "Transform",
+          label: "Unit Conversion",
           type: "select",
           value: "identity",
           options: [
-            ["identity", "Identity (1:1)"],
-            ["linear", "Linear (v2 = a*v1 + b)"],
-            ["reciprocal", "Reciprocal (v2 = c / v1)"]
+            ["identity", "Same Units (1:1)"],
+            ["linear", "Scale / Shift (a·x + b)"],
+            ["reciprocal", "Inverse (c / x)"]
           ]
         },
-        { name: "paramA", label: "Scale a / c", value: "1", placeholder: "1" },
-        { name: "paramB", label: "Offset b", value: "0", placeholder: "0" }
+        { name: "paramA", label: "Scale a / c", value: "", placeholder: "Scale a (default 1)" },
+        { name: "paramB", label: "Offset b", value: "", placeholder: "Offset b (default 0)" }
       ],
+      onMount: (inputs) => {
+        const ALIGN_TIPS = {
+          stacked: "Stacked/side-by-side panels sharing a page edge (e.g., upper/lower time-series). Copies axis position & scale.",
+          offset: "Same scale at a different position (e.g., shifted subplot or inset). Click 1 known point to anchor.",
+          data: "Each plot keeps its own calibration; links values only (e.g., different sizes, log vs. linear, or pages)."
+        };
+        const TRANSFORM_TIPS = {
+          identity: "Same units and scale (e.g., s → s, nm → nm).",
+          linear: "Linear conversion v₂ = a·v₁ + b (e.g., s → ms: a=1000; °C → K: a=1, b=273.15).",
+          reciprocal: "Reciprocal quantity v₂ = c / v₁ (e.g., nm ↔ cm⁻¹: c=1e7; nm ↔ eV: c=1239.84). Independent Axes only."
+        };
+        const applyOptionTips = (sel, tips) => {
+          if (!sel?.options) return;
+          for (const opt of sel.options) {
+            if (tips[opt.value]) opt.title = tips[opt.value];
+          }
+        };
+        applyOptionTips(inputs.alignMode, ALIGN_TIPS);
+        applyOptionTips(inputs.transformType, TRANSFORM_TIPS);
+
+        const syncTransformFields = () => {
+          const mode = inputs.transformType?.value || "identity";
+          if (inputs.transformType) inputs.transformType.title = TRANSFORM_TIPS[mode] || "";
+          const a = inputs.paramA;
+          const b = inputs.paramB;
+          if (!a || !b) return;
+          if (mode === "identity") {
+            a.style.display = "none";
+            b.style.display = "none";
+            a.disabled = true;
+            b.disabled = true;
+            a.value = "";
+            b.value = "";
+          } else if (mode === "reciprocal") {
+            a.style.display = "";
+            a.disabled = false;
+            a.placeholder = "Constant c (default 1)";
+            a.title = "Constant c (default 1)";
+            a.setAttribute("aria-label", "Constant c (default 1)");
+            b.style.display = "none";
+            b.disabled = true;
+            b.value = "";
+          } else {
+            a.style.display = "";
+            a.disabled = false;
+            a.placeholder = "Scale a (default 1)";
+            a.title = "Scale a (default 1)";
+            a.setAttribute("aria-label", "Scale a (default 1)");
+            b.style.display = "";
+            b.disabled = false;
+            b.placeholder = "Offset b (default 0)";
+            b.title = "Offset b (default 0)";
+            b.setAttribute("aria-label", "Offset b (default 0)");
+          }
+        };
+        const syncAlignMode = () => {
+          const align = inputs.alignMode?.value || "data";
+          if (inputs.alignMode) inputs.alignMode.title = ALIGN_TIPS[align] || "";
+          const sel = inputs.transformType;
+          if (sel?.options) {
+            const allowRecip = align === "data";
+            for (const opt of sel.options) {
+              if (opt.value === "reciprocal") {
+                opt.disabled = !allowRecip;
+                opt.hidden = !allowRecip;
+              }
+            }
+            if (!allowRecip && sel.value === "reciprocal") {
+              sel.value = "identity";
+            }
+          }
+          syncTransformFields();
+        };
+        inputs.alignMode?.addEventListener("change", syncAlignMode);
+        inputs.transformType?.addEventListener("change", syncTransformFields);
+        syncAlignMode();
+      },
       onSubmit: ({ sourcePlotId, linkType, alignMode, transformType, paramA, paramB }) => {
         const srcPlot = session.plots.find((p) => p.id === parseInt(sourcePlotId, 10));
         if (!srcPlot) return false;
+        if (alignMode !== "data" && transformType === "reciprocal") {
+          this.showToast("Inverse (c / x) requires Independent Axes.", 3500);
+          return false;
+        }
+        const aVal = String(paramA || "").trim() === "" ? 1 : parseFloat(paramA);
+        const bVal = String(paramB || "").trim() === "" ? 0 : parseFloat(paramB);
         let transform = { type: "identity" };
         if (transformType === "linear") {
-          transform = this.normalizeAxisTransform({ type: "linear", a: parseFloat(paramA), b: parseFloat(paramB) });
+          transform = this.normalizeAxisTransform({ type: "linear", a: aVal, b: bVal });
         } else if (transformType === "reciprocal") {
-          transform = this.normalizeAxisTransform({ type: "reciprocal", c: parseFloat(paramA) });
+          transform = this.normalizeAxisTransform({ type: "reciprocal", c: aVal });
         }
         if (!transform) {
           this.showToast("Enter valid non-zero transform parameters.", 3500);
@@ -237,45 +399,53 @@ Object.assign(ZotMeasurePlugin, {
           return true;
         }
 
-        const hasAxisCal = (p, ax) => {
-          const c = p?.calibration;
-          return ax === "x"
-            ? Boolean(c?.xAxis || c?.homography?.H)
-            : Boolean(c?.yAxis || c?.y2Axis || c?.homography?.H);
-        };
-        for (const [srcAxis, dstAxis] of pairs) {
-          if (!hasAxisCal(srcPlot, srcAxis)) {
-            this.showToast(`Source plot is missing a calibrated ${srcAxis.toUpperCase()} axis.`, 3500);
-            return false;
-          }
-          if (alignMode === "data" && !hasAxisCal(activePlot, dstAxis)) {
-            this.showToast(`${activePlot.label} needs a calibrated ${dstAxis.toUpperCase()} axis for "Use Own Calibration" mode.`, 3800);
-            return false;
-          }
-        }
-
         this.pushHistory(session, "Link Axis");
         if (!srcPlot.axisLinks) srcPlot.axisLinks = {};
         if (!activePlot.axisLinks) activePlot.axisLinks = {};
+        if (!srcPlot.calibration) srcPlot.calibration = {};
+        if (!activePlot.calibration) activePlot.calibration = {};
         for (const [srcAxis, dstAxis] of pairs) {
           const gid = makeGroupId(srcAxis);
           if (alignMode === "stacked") {
             const srcCalKey = srcAxis === "x" ? "xAxis" : "yAxis";
             const dstCalKey = dstAxis === "x" ? "xAxis" : "yAxis";
             const srcObj = srcPlot.calibration[srcCalKey];
+            const dstObj = activePlot.calibration[dstCalKey];
             if (srcObj) {
+              const [p1, p2] = typeof this.projectAxisGeometryToPlot === "function"
+                ? this.projectAxisGeometryToPlot(srcObj, srcPlot, activePlot, srcAxis, dstAxis)
+                : [srcObj.p1.slice(), srcObj.p2.slice()];
+              const tv1 = this.applyAxisLinkTransform(srcObj.v1, transform);
+              const tv2 = this.applyAxisLinkTransform(srcObj.v2, transform);
+              const useT = Number.isFinite(tv1) && Number.isFinite(tv2) && tv1 !== tv2;
               activePlot.calibration[dstCalKey] = {
-                p1: [srcObj.p1[0], srcObj.p1[1]],
-                p2: [srcObj.p2[0], srcObj.p2[1]],
-                v1: srcObj.v1,
-                v2: srcObj.v2,
+                p1,
+                p2,
+                v1: useT ? tv1 : srcObj.v1,
+                v2: useT ? tv2 : srcObj.v2,
                 unit: srcObj.unit || "",
                 mode: srcObj.mode || "linear"
               };
+            } else if (dstObj) {
+              const [p1, p2] = typeof this.projectAxisGeometryToPlot === "function"
+                ? this.projectAxisGeometryToPlot(dstObj, activePlot, srcPlot, dstAxis, srcAxis)
+                : [dstObj.p1.slice(), dstObj.p2.slice()];
+              const sv1 = this.invertAxisLinkTransform(dstObj.v1, transform);
+              const sv2 = this.invertAxisLinkTransform(dstObj.v2, transform);
+              const useInv = Number.isFinite(sv1) && Number.isFinite(sv2) && sv1 !== sv2;
+              srcPlot.calibration[srcCalKey] = {
+                p1,
+                p2,
+                v1: useInv ? sv1 : dstObj.v1,
+                v2: useInv ? sv2 : dstObj.v2,
+                unit: dstObj.unit || "",
+                mode: dstObj.mode || "linear"
+              };
+              srcPlot.dirty = true;
             }
           }
           if (!srcPlot.axisLinks[srcAxis]) {
-            srcPlot.axisLinks[srcAxis] = { groupId: gid, mode: "data" };
+            srcPlot.axisLinks[srcAxis] = { groupId: gid, mode: alignMode === "stacked" ? "stacked" : "data" };
             srcPlot.dirty = true;
           }
           activePlot.axisLinks[dstAxis] = {
@@ -306,44 +476,52 @@ Object.assign(ZotMeasurePlugin, {
     this.closeHudPopover(session);
     const config = this.getConfig();
     this.ensurePlotSeries(plot, config);
-    const series = this.getActiveSeries(plot, config);
-    const defaultSid = plot.series[0].id;
     const pop = doc.createElement("div");
     pop.className = "zm-popover zm-points-pop";
     pop.dataset.popKey = "points";
 
     const renderRows = () => {
+      const curPlot = this.getActivePlot(session);
+      if (!curPlot) {
+        this.closeHudPopover(session);
+        return;
+      }
+      this.ensurePlotSeries(curPlot, config);
+      const curSeries = this.getActiveSeries(curPlot, config);
+      const curDefaultSid = curPlot.series[0].id;
       while (pop.firstChild) pop.removeChild(pop.firstChild);
       const entries = [];
-      for (let i = 0; i < plot.measurements.length; i++) {
-        const m = plot.measurements[i];
-        if (m.type === "point" && (Number(m.seriesId) || defaultSid) === series.id) {
+      for (let i = 0; i < curPlot.measurements.length; i++) {
+        const m = curPlot.measurements[i];
+        if (m.type === "point" && (Number(m.seriesId) || curDefaultSid) === curSeries.id) {
           entries.push({ m, measIndex: i });
         }
       }
       if (!entries.length) {
         const empty = doc.createElement("div");
         empty.style.cssText = "padding:6px 8px;opacity:0.75;font-size:11px;";
-        empty.textContent = `No points in "${series.name}" yet.`;
+        empty.textContent = `No points in "${curSeries.name}" yet.`;
         pop.appendChild(empty);
       } else {
         for (const { m, measIndex } of entries) {
           const row = doc.createElement("div");
           row.className = "zm-pt-row";
           row.addEventListener("pointerenter", () => {
-            session.hoveredMeas = { plotId: plot.id, measIndex, pageIndex: plot.pageIndex };
-            this.renderPageOverlay(session, plot.pageIndex, { draftOnly: true });
+            session.hoveredMeas = { plotId: curPlot.id, measIndex, pageIndex: curPlot.pageIndex };
+            this.renderPageOverlay(session, curPlot.pageIndex, { draftOnly: true });
+            this.syncSeriesStatsCard?.(session);
           });
           row.addEventListener("pointerleave", () => {
-            if (session.hoveredMeas?.plotId === plot.id && session.hoveredMeas?.measIndex === measIndex) {
+            if (session.hoveredMeas?.plotId === curPlot.id && session.hoveredMeas?.measIndex === measIndex) {
               session.hoveredMeas = null;
-              this.renderPageOverlay(session, plot.pageIndex, { draftOnly: true });
+              this.renderPageOverlay(session, curPlot.pageIndex, { draftOnly: true });
+              this.scheduleHideSeriesStatsCard?.(session);
             }
           });
           const btn = doc.createElement("button");
           btn.type = "button";
           btn.className = "zm-popover-item";
-          const coord = this.formatCursorReadout(m.points[0], plot.calibration, config, m.yAxis || "y1");
+          const coord = this.formatCursorReadout(m.points[0], curPlot.calibration, config, m.yAxis || "y1");
           btn.textContent = `#${m.id}  ${coord}`;
           btn.title = "Highlight and select this point";
           btn.addEventListener("click", (ev) => {
@@ -351,12 +529,13 @@ Object.assign(ZotMeasurePlugin, {
             ev.stopPropagation();
             session.tool = "select";
             session.selectedTarget = {
-              plotId: plot.id,
+              plotId: curPlot.id,
               kind: "meas",
               measIndex,
               pointIndex: 0,
-              desc: `${plot.label} #${m.id}`
+              desc: `${curPlot.label} #${m.id}`
             };
+            session.selectedTargets = [session.selectedTarget];
             this.renderAllOverlays(session);
             this.updateHUD(session, `Selected #${m.id} ${coord}`);
           });
@@ -370,14 +549,14 @@ Object.assign(ZotMeasurePlugin, {
             ev.preventDefault();
             ev.stopPropagation();
             this.pushHistory(session, "Delete Point");
-            plot.measurements.splice(measIndex, 1);
+            curPlot.measurements.splice(measIndex, 1);
             if (typeof this.renumberSeriesPoints === "function") {
-              this.renumberSeriesPoints(plot, series.id);
+              this.renumberSeriesPoints(curPlot, curSeries.id);
             }
-            plot.dirty = true;
-            session.selectedTarget = null;
+            curPlot.dirty = true;
+            this.clearSelection?.(session);
             session.hoveredMeas = null;
-            this.renderPageOverlay(session, plot.pageIndex);
+            this.renderPageOverlay(session, curPlot.pageIndex);
             const msg = `Deleted point #${m.id} (renumbered) — Ctrl+Z to undo`;
             this.updateHUD(session, msg);
             this.showToast(msg, 2500);
@@ -388,7 +567,7 @@ Object.assign(ZotMeasurePlugin, {
           pop.appendChild(row);
         }
       }
-      if (entries.length || plot.series.length > 1) {
+      if (entries.length || curPlot.series.length > 1) {
         const sep = doc.createElement("div");
         sep.className = "zm-popover-sep";
         pop.appendChild(sep);
@@ -396,7 +575,7 @@ Object.assign(ZotMeasurePlugin, {
           const clrBtn = doc.createElement("button");
           clrBtn.type = "button";
           clrBtn.className = "zm-popover-item";
-          clrBtn.textContent = `Clear "${series.name}" Points`;
+          clrBtn.textContent = `Clear "${curSeries.name}" Points`;
           clrBtn.addEventListener("click", (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -405,12 +584,12 @@ Object.assign(ZotMeasurePlugin, {
           });
           pop.appendChild(clrBtn);
         }
-        if (plot.series.length > 1) {
+        if (curPlot.series.length > 1) {
           const delSerBtn = doc.createElement("button");
           delSerBtn.type = "button";
           delSerBtn.className = "zm-popover-item";
           delSerBtn.style.color = "var(--zm-danger-fg)";
-          delSerBtn.textContent = `Delete Series "${series.name}"`;
+          delSerBtn.textContent = `Delete Series "${curSeries.name}"`;
           delSerBtn.addEventListener("click", (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -422,7 +601,14 @@ Object.assign(ZotMeasurePlugin, {
       }
     };
 
+    pop._refreshPoints = renderRows;
     renderRows();
+    const onPopTab = (ev) => {
+      if (this.trapDialogTab(doc, pop, ev)) ev._zmHandled = true;
+    };
+    pop.addEventListener("keydown", onPopTab, true);
+    pop.addEventListener("keypress", onPopTab, true);
+    pop.addEventListener("keyup", onPopTab, true);
     doc.body.appendChild(pop);
     const r = anchorEl.getBoundingClientRect();
     const popW = pop.offsetWidth || 235;
@@ -440,17 +626,32 @@ Object.assign(ZotMeasurePlugin, {
     this.syncInteractionState(session);
   },
 
-  closeCalibrationPopover(session) {
+  closeCalibrationPopover(session, { preserveLockedDraft = false } = {}) {
     if (session?._calibPopCleanup) {
       try { session._calibPopCleanup(); } catch (_) {}
       session._calibPopCleanup = null;
     }
+    let hadFocus = false;
+    let popDoc = null;
     if (session?.calibPopoverEl) {
+      popDoc = session.calibPopoverEl.ownerDocument || session.viewerDoc;
+      try {
+        hadFocus = Boolean(session.calibPopoverEl.contains?.(popDoc?.activeElement));
+      } catch (_) {}
       try { session.calibPopoverEl.remove(); } catch (_) {}
       this.injectedElements.delete(session.calibPopoverEl);
       session.calibPopoverEl = null;
     }
+    session._calibPopPane = null;
+    if (!preserveLockedDraft && session?.draft?.locked) {
+      const pIdx = session.draft.pageIndex;
+      session.draft = null;
+      this.renderPageOverlay?.(session, pIdx, { draftOnly: true });
+    }
     this.syncInteractionState(session);
+    if (hadFocus && !preserveLockedDraft) {
+      this.restoreViewerFocusAfterDialog(session, popDoc);
+    }
   },
 
   openInlineRenamePopover(session, anchorEl, { value = "", placeholder = "", ariaLabel = "Rename", minWidth = 215, onCommit }) {
@@ -493,13 +694,17 @@ Object.assign(ZotMeasurePlugin, {
       close();
     });
     pop.addEventListener("keydown", (ev) => {
+      if (ev._zmHandled) return;
       ev.stopPropagation();
-      if (this.trapDialogTab(doc, pop, ev)) return;
+      if (this.trapDialogTab(doc, pop, ev)) {
+        ev._zmHandled = true;
+        return;
+      }
       if (ev.key === "Escape") {
         ev.preventDefault();
         close();
       }
-    });
+    }, true);
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const next = input.value.trim();
@@ -674,12 +879,21 @@ Object.assign(ZotMeasurePlugin, {
 
     pop.addEventListener("keydown", (ev) => {
       ev.stopPropagation();
+      if (this.trapDialogTab(doc, pop, ev)) {
+        ev._zmHandled = true;
+        return;
+      }
       if (ev.key === "Escape") {
         ev.preventDefault();
         this.closeCursorMenu(session);
         this.updateHUD(session);
       }
     });
+    const onColorTab = (ev) => {
+      if (this.trapDialogTab(doc, pop, ev)) ev._zmHandled = true;
+    };
+    pop.addEventListener("keypress", onColorTab, true);
+    pop.addEventListener("keyup", onColorTab, true);
 
     doc.body.appendChild(pop);
     session.cursorMenuEl = pop;
@@ -705,10 +919,12 @@ Object.assign(ZotMeasurePlugin, {
     return true;
   },
 
-  openCalibrationPopover(session, { title, fields, onSubmit, onCancel }) {
-    const doc = session.viewerDoc;
+  openCalibrationPopover(session, { title, fields, onSubmit, onCancel, onMount }) {
+    const targetPane = this.resolveCursorMenuPane?.(session, "calibrate", "plot") || session;
+    const doc = targetPane?.viewerDoc;
     if (!doc) return false;
-    this.closeCalibrationPopover(session);
+    this.closeCalibrationPopover(session, { preserveLockedDraft: true });
+    this.ensureActiveStyle?.(session, doc);
 
     const pop = doc.createElement("div");
     pop.className = "zm-calib-pop";
@@ -724,10 +940,8 @@ Object.assign(ZotMeasurePlugin, {
     const inputs = {};
 
     for (const f of fields) {
-      const lbl = doc.createElement("label");
-      lbl.textContent = f.label;
-      grid.appendChild(lbl);
       let el;
+      const hint = f.placeholder || f.label || "";
       if (f.type === "select") {
         el = doc.createElement("select");
         for (const [val, text] of f.options) {
@@ -741,11 +955,14 @@ Object.assign(ZotMeasurePlugin, {
         el = doc.createElement("input");
         el.type = f.type || "text";
         el.value = f.value ?? "";
-        if (f.placeholder) el.placeholder = f.placeholder;
+        if (hint) el.placeholder = hint;
       }
+      if (f.label || f.placeholder) el.title = f.label || f.placeholder;
+      el.setAttribute("aria-label", f.label || f.placeholder || f.name);
       inputs[f.name] = el;
       grid.appendChild(el);
     }
+    if (typeof onMount === "function") onMount(inputs, pop);
     form.appendChild(grid);
 
     const actions = doc.createElement("div");
@@ -772,13 +989,17 @@ Object.assign(ZotMeasurePlugin, {
       finishCancel();
     });
     pop.addEventListener("keydown", (ev) => {
+      if (ev._zmHandled) return;
       ev.stopPropagation();
-      if (this.trapDialogTab(doc, pop, ev)) return;
+      if (this.trapDialogTab(doc, pop, ev)) {
+        ev._zmHandled = true;
+        return;
+      }
       if (ev.key === "Escape") {
         ev.preventDefault();
         finishCancel();
       }
-    });
+    }, true);
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const vals = {};
@@ -789,14 +1010,34 @@ Object.assign(ZotMeasurePlugin, {
     });
 
     doc.body.appendChild(pop);
-    const hudRect = session.hudEl?.getBoundingClientRect?.();
-    const popW = pop.offsetWidth || 270;
-    const left = Math.max(12, Math.round((doc.documentElement.clientWidth - popW) / 2));
-    const top = hudRect ? Math.min(doc.documentElement.clientHeight - 200, hudRect.bottom + 10) : 84;
+    const vw = doc.documentElement.clientWidth || 1000;
+    const vh = doc.documentElement.clientHeight || 800;
+    const popW = pop.offsetWidth || 190;
+    const popH = pop.offsetHeight || 120;
+    const gap = 10;
+    const hudRect = !targetPane.isSecondary ? session.hudEl?.getBoundingClientRect?.() : null;
+    const minTop = hudRect ? Math.max(8, Math.round(hudRect.bottom + 8)) : 8;
+    const plotRect = this.getPlotViewportRect?.(session, this.getActivePlot(session), targetPane);
+    let left;
+    let top;
+    if (plotRect) {
+      if (plotRect.right + gap + popW <= vw - 8) {
+        left = Math.round(plotRect.right + gap);
+      } else if (plotRect.left - gap - popW >= 8) {
+        left = Math.round(plotRect.left - gap - popW);
+      } else {
+        left = Math.max(8, Math.min(vw - popW - 8, Math.round(plotRect.left)));
+      }
+      top = Math.max(minTop, Math.min(vh - popH - 8, Math.round(plotRect.top)));
+    } else {
+      left = Math.max(8, Math.round((vw - popW) / 2));
+      top = Math.max(minTop, Math.min(vh - popH - 8, minTop));
+    }
     pop.style.left = `${left}px`;
-    pop.style.top = `${Math.max(12, top)}px`;
+    pop.style.top = `${top}px`;
 
     session.calibPopoverEl = pop;
+    session._calibPopPane = targetPane;
     this.injectedElements.add(pop);
     this.syncInteractionState(session);
     const firstInput = Object.values(inputs)[0];

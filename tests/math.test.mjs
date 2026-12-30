@@ -86,13 +86,13 @@ test("computePolygonArea and computeShoelaceArea compute exact areas", () => {
   assert.equal(poly.areaUnit, "s·m");
 });
 
-test("computeCurveAUC and computeSeriesStats compute trapezoidal AUC and OLS regression", () => {
+test("computeCurveAUC and computeSeriesStats enable AUC only when baseline is present", () => {
   const cal = {
     xAxis: { p1: [0, 0], p2: [10, 0], v1: 0, v2: 10, unit: "s", mode: "linear" },
     yAxis: { p1: [0, 0], p2: [0, 10], v1: 0, v2: 10, unit: "m", mode: "linear" }
   };
-  const auc = P.computeCurveAUC([[0, 0], [2, 4], [4, 4]], cal, CFG);
-  assert.ok(Math.abs(auc.aucVal - 12) < 1e-9);
+  // No baseline -> AUC disabled
+  assert.equal(P.computeCurveAUC([[0, 0], [2, 4], [4, 4]], cal, CFG), null);
 
   const plot = {
     calibration: cal,
@@ -104,12 +104,91 @@ test("computeCurveAUC and computeSeriesStats compute trapezoidal AUC and OLS reg
       { id: 3, type: "point", seriesId: 1, points: [[4, 9]] }
     ]
   };
-  const stats = P.computeSeriesStats(plot, 1, CFG);
-  assert.equal(stats.n, 3);
-  assert.ok(Math.abs(stats.slope - 2) < 1e-9);
-  assert.ok(Math.abs(stats.intercept - 1) < 1e-9);
-  assert.ok(Math.abs(stats.r2 - 1) < 1e-9);
-  assert.ok(Math.abs(stats.auc - 20) < 1e-9);
+  const statsNoBase = P.computeSeriesStats(plot, 1, CFG);
+  assert.equal(statsNoBase.n, 3);
+  assert.ok(Math.abs(statsNoBase.slope - 2) < 1e-9);
+  assert.ok(Math.abs(statsNoBase.intercept - 1) < 1e-9);
+  assert.ok(Math.abs(statsNoBase.r2 - 1) < 1e-9);
+  assert.ok(Number.isNaN(statsNoBase.auc));
+
+  // Flat baseline y = 0 -> exact expected AUC
+  const calFlat = { ...cal, baseline: { points: [[0, 0], [4, 0]] } };
+  const auc = P.computeCurveAUC([[0, 0], [2, 4], [4, 4]], calFlat, CFG);
+  assert.ok(Math.abs(auc.aucVal - 12) < 1e-9);
+  assert.equal(auc.aucUnit, "s·m");
+
+  const statsWithBase = P.computeSeriesStats({ ...plot, calibration: calFlat }, 1, CFG);
+  assert.ok(Math.abs(statsWithBase.auc - 20) < 1e-9);
+});
+
+test("computeCurveAUC projects onto curved baselines (Option A overlap) across calibration modes", () => {
+  const linCal = {
+    xAxis: { p1: [0, 0], p2: [10, 0], v1: 0, v2: 10, unit: "s", mode: "linear" },
+    yAxis: { p1: [0, 0], p2: [0, 10], v1: 0, v2: 10, unit: "V", mode: "linear" },
+    // Piecewise baseline: (0,0) -> (2,2) -> (4,0)
+    baseline: { points: [[0, 0], [2, 2], [4, 0]] }
+  };
+  // Curve y = 4 across x in [0, 4]: total under y=4 is 16; under baseline triangle is 4 => 12
+  const curved = P.computeCurveAUC([[0, 4], [4, 4]], linCal, CFG);
+  assert.ok(Math.abs(curved.aucVal - 12) < 1e-9);
+
+  // Monotonic right-to-left curve gives same positive sign
+  const rtl = P.computeCurveAUC([[4, 4], [0, 4]], linCal, CFG);
+  assert.ok(Math.abs(rtl.aucVal - 12) < 1e-9);
+
+  // Option A overlap clipping: curve extends past baseline [-2, 6] => still integrates only [0, 4] => 12
+  const extended = P.computeCurveAUC([[-2, 4], [6, 4]], linCal, CFG);
+  assert.ok(Math.abs(extended.aucVal - 12) < 1e-9);
+
+  // Below baseline gives negative AUC
+  const below = P.computeCurveAUC([[0, 0], [4, 0]], linCal, CFG);
+  assert.ok(Math.abs(below.aucVal + 4) < 1e-9);
+
+  // Scale Bar only (unitsPerPt = 2 => area factor 4)
+  const sbCal = {
+    scaleBar: { p1: [0, 0], p2: [1, 0], knownLength: 2, unit: "um", unitsPerPt: 2 },
+    baseline: { points: [[0, 0], [4, 0]] }
+  };
+  const sbAuc = P.computeCurveAUC([[0, 3], [4, 3]], sbCal, CFG);
+  assert.ok(Math.abs(sbAuc.aucVal - 48) < 1e-9);
+  assert.equal(sbAuc.aucUnit, "um²");
+
+  // Polar: constant r=4 curve over r=2 baseline across theta=[0, pi/2] => 0.5*(16-4)*(pi/2) = 3*pi
+  const polarCal = {
+    polar: { center: [0, 0], refPt: [10, 0], rMax: 10, unit: "m", angleUnit: "deg", refAngle: 0, unitsPerPt: 1 },
+    baseline: { points: [[2, 0], [0, 2]] }
+  };
+  const polarPts = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = (i / 16) * (Math.PI / 2);
+    polarPts.push([4 * Math.cos(a), 4 * Math.sin(a)]);
+  }
+  const polarBase = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = (i / 16) * (Math.PI / 2);
+    polarBase.push([2 * Math.cos(a), 2 * Math.sin(a)]);
+  }
+  polarCal.baseline.points = polarBase;
+  const polAuc = P.computeCurveAUC(polarPts, polarCal, CFG);
+  assert.ok(Math.abs(polAuc.aucVal - 3 * Math.PI) < 0.05, `Expected ~${3 * Math.PI}, got ${polAuc?.aucVal}`);
+  assert.equal(polAuc.aucUnit, "m²");
+
+  // Log10 XY + baseline: straight PDF line from (0,0)->(2,2) mapped to x=1..100, y=1..100 (so y=x)
+  // Minus flat baseline y=1 across x=1..100 => int_1^100 (x - 1) dx = (10000-1)/2 - 99 = 4900.5
+  const logCal = {
+    xAxis: { p1: [0, 0], p2: [2, 0], v1: 1, v2: 100, unit: "Hz", mode: "log" },
+    yAxis: { p1: [0, 0], p2: [0, 2], v1: 1, v2: 100, unit: "mV", mode: "log" },
+    baseline: { points: [[0, 0], [2, 0]] }
+  };
+  const logAuc = P.computeCurveAUC([[0, 0], [2, 2]], logCal, CFG);
+  assert.ok(Math.abs(logAuc.aucVal - 4900.5) < 5, `Expected ~4900.5, got ${logAuc?.aucVal}`);
+
+  // Ternary + baseline returns null
+  const ternCal = {
+    ternary: { vertices: [[0, 0], [10, 0], [5, 10]], labels: ["A", "B", "C"], scale: 100 },
+    baseline: { points: [[0, 0], [10, 0]] }
+  };
+  assert.equal(P.computeCurveAUC([[1, 1], [9, 1]], ternCal, CFG), null);
 });
 
 test("formatCursorReadout wraps polar angles to [0, 2pi) and computes ternary coordinates", () => {
@@ -325,4 +404,297 @@ test("computeLinkedAxisProjections handles stacked, offset, inset bounds, linear
   assert.equal(projs80.some((r) => r.plot.id === 2), false);
   assert.equal(projs80.some((r) => r.plot.id === 3), true);
   assert.equal(projs80.some((r) => r.plot.id === 4), true);
+});
+
+test("computePolygonArea decomposes self-intersecting polygons (bowtie, multi-lobe, pentagram)", () => {
+  // 1. Simple polygon fast path (single face)
+  const rect = [[0, 0], [4, 0], [4, 3], [0, 3]];
+  assert.equal(P.decomposeSelfIntersectingPolygon(rect).length, 1);
+  assert.equal(P.computePolygonArea(rect, {}, CFG).areaVal, 12);
+
+  // 2. Symmetric bowtie: two right/isosceles triangles of area 4 each => 8 (not 0)
+  const bowtie = [[0, 0], [4, 4], [4, 0], [0, 4]];
+  assert.equal(P.computeShoelaceArea(bowtie), 0);
+  const bowtieFaces = P.decomposeSelfIntersectingPolygon(bowtie);
+  assert.equal(bowtieFaces.length, 2);
+  assert.ok(Math.abs(P.computePolygonArea(bowtie, {}, CFG).areaVal - 8) < 1e-6);
+
+  // Scale bar (2 um/pt => area factor 4)
+  const sbCal = { scaleBar: { p1: [0, 0], p2: [1, 0], knownLength: 2, unit: "um", unitsPerPt: 2 } };
+  const sbRes = P.computePolygonArea(bowtie, sbCal, CFG);
+  assert.ok(Math.abs(sbRes.areaVal - 32) < 1e-6);
+  assert.equal(sbRes.areaUnit, "um²");
+
+  // Linear XY calibration (X: 0..4 => 0..8 s, Y: 0..4 => 0..20 V; scale 2*5 = 10)
+  const linCal = {
+    xAxis: { p1: [0, 0], p2: [4, 0], v1: 0, v2: 8, unit: "s", mode: "linear" },
+    yAxis: { p1: [0, 0], p2: [0, 4], v1: 0, v2: 20, unit: "V", mode: "linear" }
+  };
+  assert.ok(Math.abs(P.computePolygonArea(bowtie, linCal, CFG).areaVal - 80) < 1e-6);
+
+  // Log10 XY calibration: shifted bowtie in [1, 5] x [1, 5] mapped to [1, 100] x [1, 100]
+  // Two triangles split at (3, 3): left [x:1..3] and right [x:3..5]
+  // In log-log space (u=log10 x, v=log10 y): linear map maps PDF square [1,5]^2 to [0,2]^2 in (log10 x, log10 y)
+  // Verify calibrated area equals sum of the two decomposed faces mapped separately (positive and > 0)
+  const logBowtie = [[1, 1], [5, 5], [5, 1], [1, 5]];
+  const logCal = {
+    xAxis: { p1: [1, 1], p2: [5, 1], v1: 1, v2: 100, unit: "Hz", mode: "log" },
+    yAxis: { p1: [1, 1], p2: [1, 5], v1: 1, v2: 100, unit: "mV", mode: "log" }
+  };
+  const logArea = P.computePolygonArea(logBowtie, logCal, CFG).areaVal;
+  // Exact integral for two triangles:
+  // Upper/lower lobe in data space: y goes from 1 to 10^(0.5*(x_pdf-1)) for left, wait:
+  // At x_pdf in [1,3]: diagonal y_pdf=x_pdf -> y=10^((x_pdf-1)/2) and anti-diag y_pdf=6-x_pdf -> y=10^((5-x_pdf)/2)
+  // Let t = (x_pdf-1)/2 in [0,1], x = 10^t, dx = ln(10)*10^t dt.
+  // Left lobe area = int_0^1 (10^(2-t) - 10^t) * ln(10) * 10^t dt = ln(10) * (100 - (99)/(2*ln(10)))
+  // Right lobe (t in [1,2]): int_1^2 (10^t - 10^(2-t)) * ln(10) * 10^t dt = ln(10) * (9900/(2*ln(10)) - 100)
+  const ln10 = Math.log(10);
+  const expectedLeft = 100 * ln10 - 99 / 2;
+  const expectedRight = 9900 / 2 - 100 * ln10;
+  const expectedLogTotal = expectedLeft + expectedRight; // 4950 - 49.5 = 4900.5!
+  assert.ok(Math.abs(logArea - expectedLogTotal) < 5, `Expected ~${expectedLogTotal}, got ${logArea}`);
+
+  // 3. Asymmetric 3-lobe crossing loop:
+  // Left triangle: (0,0)-(2,2)-(0,2) area = 2
+  // Middle diamond/triangle: (2,2)-(4,0)-(6,2)-(4,4) area = 8
+  // Right triangle: (6,2)-(8,0)-(8,4) area = 4
+  // Walk crossing at (2,2) and (6,2):
+  const threeLobe = [[0, 0], [4, 4], [8, 0], [8, 4], [4, 0], [0, 2]];
+  const threeFaces = P.decomposeSelfIntersectingPolygon(threeLobe);
+  assert.ok(threeFaces.length >= 3, `Expected >=3 faces, got ${threeFaces.length}`);
+  const threeArea = P.computePolygonArea(threeLobe, {}, CFG).areaVal;
+  // Direct face sum check matches exact sum of absolute face areas and is strictly > naive shoelace
+  const expectedThree = threeFaces.reduce((a, f) => a + P.computeShoelaceArea(f), 0);
+  assert.ok(Math.abs(threeArea - expectedThree) < 1e-6);
+  assert.ok(threeArea > P.computeShoelaceArea(threeLobe));
+
+  // 4. Overlapping crossing: regular 5-pointed star (pentagram), circumradius R = 10
+  // Non-zero winding counts the center pentagon ONCE (not twice).
+  const R = 10;
+  const pentagram = [];
+  for (let i = 0; i < 5; i++) {
+    const ang = Math.PI / 2 + (i * 4 * Math.PI) / 5;
+    pentagram.push([R * Math.cos(ang), R * Math.sin(ang)]);
+  }
+  const starFaces = P.decomposeSelfIntersectingPolygon(pentagram);
+  assert.equal(starFaces.length, 6); // 1 inner pentagon + 5 outer tips
+  const rIn = R * Math.cos((2 * Math.PI) / 5) / Math.cos(Math.PI / 5);
+  const exactStarArea = 5 * rIn * R * Math.sin(Math.PI / 5); // ~112.25699
+  const starArea = P.computePolygonArea(pentagram, {}, CFG).areaVal;
+  assert.ok(
+    Math.abs(starArea - exactStarArea) < 1e-5,
+    `Expected pentagram area ${exactStarArea.toFixed(5)}, got ${starArea.toFixed(5)}`
+  );
+});
+
+test("computeSeriesStats computes avgDist, ISI (mean/SD/Hz), and FWHM", () => {
+  // 1. Scale bar => avgDist scaled by unitsPerPt
+  const sbPlot = {
+    calibration: { scaleBar: { p1: [0, 0], p2: [1, 0], knownLength: 2, unit: "um", unitsPerPt: 2 } },
+    series: [{ id: 1, name: "S1", color: "#000" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[0, 0]] },
+      { id: 2, type: "point", seriesId: 1, points: [[3, 4]] }, // dist = 5 pt
+      { id: 3, type: "point", seriesId: 1, points: [[3, 14]] } // dist = 10 pt
+    ]
+  };
+  const sbStats = P.computeSeriesStats(sbPlot, 1, CFG);
+  assert.ok(Math.abs(sbStats.avgDist - 15) < 1e-9); // ((5 + 10) / 2) * 2 = 15 um
+  assert.equal(sbStats.avgDistUnit, "um");
+
+  // 2. Same-unit XY => avgDist in calibrated units
+  const sameUnitCal = {
+    xAxis: { p1: [0, 0], p2: [10, 0], v1: 0, v2: 10, unit: "mm", mode: "linear" },
+    yAxis: { p1: [0, 0], p2: [0, 10], v1: 0, v2: 10, unit: "mm", mode: "linear" }
+  };
+  const sameStats = P.computeSeriesStats({
+    calibration: sameUnitCal,
+    series: [{ id: 1, name: "S1", color: "#000" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[0, 0]] },
+      { id: 2, type: "point", seriesId: 1, points: [[3, 4]] }
+    ]
+  }, 1, CFG);
+  assert.ok(Math.abs(sameStats.avgDist - 5) < 1e-9);
+  assert.equal(sameStats.avgDistUnit, "mm");
+
+  // 3. Mismatched units (ms vs mV) => avgDist NaN, ISI computes mean/SD/Hz
+  const spikeCal = {
+    xAxis: { p1: [0, 0], p2: [100, 0], v1: 0, v2: 100, unit: "ms", mode: "linear" },
+    yAxis: { p1: [0, 0], p2: [0, 10], v1: 0, v2: 10, unit: "mV", mode: "linear" }
+  };
+  const spikeStats = P.computeSeriesStats({
+    calibration: spikeCal,
+    series: [{ id: 1, name: "Spikes", color: "#000" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[10, 8]] },
+      { id: 2, type: "point", seriesId: 1, points: [[30, 8]] }, // dx = 20
+      { id: 3, type: "point", seriesId: 1, points: [[60, 8]] }  // dx = 30
+    ]
+  }, 1, CFG);
+  assert.ok(Number.isNaN(spikeStats.avgDist));
+  assert.ok(Math.abs(spikeStats.meanDx - 25) < 1e-9); // 25 ms => 40 Hz
+  assert.ok(Math.abs(spikeStats.medianX - 30) < 1e-9);
+  assert.ok(Math.abs(spikeStats.medianY - 8) < 1e-9);
+  assert.ok(Math.abs(spikeStats.sdDx - Math.sqrt(50)) < 1e-9);
+  assert.ok(Math.abs(spikeStats.isiRateHz - 40) < 1e-9);
+
+  // Even-count median check
+  const evenStats = P.computeSeriesStats({
+    calibration: spikeCal,
+    series: [{ id: 1, name: "Even", color: "#000" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[0, 2]] },
+      { id: 2, type: "point", seriesId: 1, points: [[10, 4]] },
+      { id: 3, type: "point", seriesId: 1, points: [[30, 10]] },
+      { id: 4, type: "point", seriesId: 1, points: [[100, 100]] }
+    ]
+  }, 1, CFG);
+  assert.ok(Math.abs(evenStats.medianX - 20) < 1e-9);
+  assert.ok(Math.abs(evenStats.medianY - 7) < 1e-9);
+
+  // 4. Symmetric peak FWHM (without baseline => minY=0, peak=10 at x=4, half=5 at x=2 and x=6 => FWHM=4)
+  const peakPlot = {
+    calibration: spikeCal,
+    series: [{ id: 1, name: "Peak", color: "#000" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[0, 0]] },
+      { id: 2, type: "point", seriesId: 1, points: [[4, 10]] },
+      { id: 3, type: "point", seriesId: 1, points: [[8, 0]] }
+    ]
+  };
+  assert.ok(Math.abs(P.computeSeriesStats(peakPlot, 1, CFG).fwhm - 4) < 1e-9);
+
+  // 5. Tilted baseline FWHM: baseline y = x from (0,0) to (10,10); peak at x=5, y=15 => height=10
+  // Side points at x=0,y=0 (h=0) and x=10,y=10 (h=0) => half-max h=5 at x=2.5 and x=7.5 => FWHM=5
+  const tiltedPlot = {
+    calibration: {
+      xAxis: { p1: [0, 0], p2: [10, 0], v1: 0, v2: 10, unit: "s", mode: "linear" },
+      yAxis: { p1: [0, 0], p2: [0, 20], v1: 0, v2: 20, unit: "V", mode: "linear" },
+      baseline: { points: [[0, 0], [10, 10]] }
+    },
+    series: [{ id: 1, name: "Tilted", color: "#000" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[0, 0]] },
+      { id: 2, type: "point", seriesId: 1, points: [[5, 15]] },
+      { id: 3, type: "point", seriesId: 1, points: [[10, 10]] }
+    ]
+  };
+  assert.ok(Math.abs(P.computeSeriesStats(tiltedPlot, 1, CFG).fwhm - 5) < 1e-9);
+
+  // 6. Monotonic ramp (peak at endpoint) => FWHM NaN
+  const monoPlot = {
+    calibration: spikeCal,
+    series: [{ id: 1, name: "Mono", color: "#000" }],
+    activeSeriesId: 1,
+    measurements: [
+      { id: 1, type: "point", seriesId: 1, points: [[0, 0]] },
+      { id: 2, type: "point", seriesId: 1, points: [[5, 5]] },
+      { id: 3, type: "point", seriesId: 1, points: [[10, 10]] }
+    ]
+  };
+  assert.ok(Number.isNaN(P.computeSeriesStats(monoPlot, 1, CFG).fwhm));
+});
+
+test("propagateLinkedAxisCalibration propagates stacked and offset peers only when sync is ON, leaving data peers independent", () => {
+  const src = {
+    id: 1,
+    pageIndex: 0,
+    calibration: {
+      xAxis: { p1: [0, 0], p2: [100, 0], v1: 0, v2: 120, unit: "s", mode: "linear" }
+    },
+    axisLinks: { x: { groupId: "g1", mode: "data" } }
+  };
+  const stackedPeer = {
+    id: 2,
+    pageIndex: 0,
+    calibration: {
+      xAxis: { p1: [10, 10], p2: [90, 10], v1: 0, v2: 60, unit: "s", mode: "linear" }
+    },
+    axisLinks: { x: { groupId: "g1", mode: "stacked" } },
+    dirty: false
+  };
+  const offsetPeer = {
+    id: 3,
+    pageIndex: 0,
+    calibration: {
+      xAxis: { p1: [20, 50], p2: [120, 50], v1: 100, v2: 160, unit: "s", mode: "linear" }
+    },
+    axisLinks: { x: { groupId: "g1", mode: "offset" } },
+    dirty: false
+  };
+  const dataPeer = {
+    id: 4,
+    pageIndex: 1,
+    calibration: {
+      xAxis: { p1: [5, 5], p2: [55, 5], v1: 0, v2: 1, unit: "min", mode: "linear" }
+    },
+    axisLinks: { x: { groupId: "g1", mode: "data", transform: { type: "linear", a: 1 / 60, b: 0 } } },
+    dirty: false
+  };
+  const session = { syncSampleActive: false, plots: [src, stackedPeer, offsetPeer, dataPeer] };
+
+  // Sync OFF -> peers untouched
+  assert.equal(P.propagateLinkedAxisCalibration(session, src, "xAxis"), 0);
+  assert.equal(stackedPeer.calibration.xAxis.v2, 60);
+  assert.equal(offsetPeer.calibration.xAxis.v2, 160);
+  assert.equal(dataPeer.calibration.xAxis.v2, 1);
+
+  // Sync ON -> stacked and offset peers updated; data ("Use Own Calibration") peer left untouched
+  session.syncSampleActive = true;
+  assert.equal(P.propagateLinkedAxisCalibration(session, src, "xAxis"), 2);
+  assert.deepEqual(Array.from(stackedPeer.calibration.xAxis.p1), [0, 0]);
+  assert.deepEqual(Array.from(stackedPeer.calibration.xAxis.p2), [100, 0]);
+  assert.equal(stackedPeer.calibration.xAxis.v2, 120);
+  assert.equal(stackedPeer.dirty, true);
+
+  // Offset keeps anchor p1=[20,50] and v1=100, shifts v2 by src span (120) => 220
+  assert.deepEqual(Array.from(offsetPeer.calibration.xAxis.p1), [20, 50]);
+  assert.deepEqual(Array.from(offsetPeer.calibration.xAxis.p2), [120, 50]);
+  assert.equal(offsetPeer.calibration.xAxis.v1, 100);
+  assert.equal(offsetPeer.calibration.xAxis.v2, 220);
+
+  // Data peer ("Use Own Calibration") remains completely untouched
+  assert.deepEqual(Array.from(dataPeer.calibration.xAxis.p1), [5, 5]);
+  assert.deepEqual(Array.from(dataPeer.calibration.xAxis.p2), [55, 5]);
+  assert.equal(dataPeer.calibration.xAxis.unit, "min");
+  assert.equal(dataPeer.calibration.xAxis.v2, 1);
+  assert.equal(dataPeer.dirty, false);
+
+  // With rectPdf bounds: stacked shifts Y into peer bounds (keeping exact X), and uncalibrated data peer stays untouched
+  const topPlot = {
+    id: 10,
+    pageIndex: 0,
+    rectPdf: [50, 500, 350, 700],
+    calibration: { xAxis: { p1: [50, 500], p2: [350, 500], v1: 0, v2: 10, unit: "s", mode: "linear" } },
+    axisLinks: { x: { groupId: "g2", mode: "data" } }
+  };
+  const bottomStacked = {
+    id: 11,
+    pageIndex: 0,
+    rectPdf: [50, 200, 350, 400],
+    calibration: {},
+    axisLinks: { x: { groupId: "g2", mode: "stacked" } },
+    dirty: false
+  };
+  const uncalDataPeer = {
+    id: 12,
+    pageIndex: 0,
+    rectPdf: [400, 200, 550, 300],
+    calibration: {},
+    axisLinks: { x: { groupId: "g2", mode: "data" } },
+    dirty: false
+  };
+  const bSession = { syncSampleActive: true, plots: [topPlot, bottomStacked, uncalDataPeer] };
+  assert.equal(P.propagateLinkedAxisCalibration(bSession, topPlot, "xAxis"), 1);
+  assert.deepEqual(Array.from(bottomStacked.calibration.xAxis.p1), [50, 200]);
+  assert.deepEqual(Array.from(bottomStacked.calibration.xAxis.p2), [350, 200]);
+  assert.equal(uncalDataPeer.calibration.xAxis, undefined);
+  assert.equal(uncalDataPeer.dirty, false);
 });

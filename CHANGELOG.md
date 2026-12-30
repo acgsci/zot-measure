@@ -2,6 +2,87 @@
 
 All notable changes to ZotMeasure are documented in this file.
 
+## v1.9.11 - 2026-12-30
+
+- Fixed first-save area annotation snapshots missing drawn measurements/marks by scheduling a 650 ms settle re-write of the baked cache PNG on newly created annotations (after Zotero writes its initial crop).
+- Added an automated Layers A-C export-format audit test in `tests/storage.test.mjs` covering CSV, Points CSV, Synced Wide CSV, TSV, Markdown, LaTeX, JSON round-trip, SVG (plain and with background), and summary Child Note HTML against special characters, formula injection, negative values, baseline AUC, and linked axes.
+- Regenerated example export files in `tests/fixtures/examples/` from `all-calibrations-export-fixture.json` for v1.9.11.
+
+## v1.9.10 - 2026-12-30
+
+- Added `Shift+Click` multi-selection in `Select` mode (`session.selectedTargets`) to toggle multiple measurements, keep their labels visible in `Smart` view, highlight them together, and nudge or delete them as a batch (single Undo step).
+- Updated `Smart` view to hide the last-placed drawing's label once the measurement tool is deselected while keeping labels visible for selected measurements.
+- Removed the blue `is-next-step` highlight from `Plot Area` when deselected right after opening the toolbar.
+- Anchored toolbar clicks on `Import` and `Export` to their respective toolbar buttons while keeping hotkey presses (`5` / `6`) anchored beside the active plot.
+- Fixed `savePlotObject()`'s mid-save dirty check by ignoring `updatedAt` so saved and JSON-imported plots clear `dirty` cleanly, while still preserving `dirty = true` on real mid-save edits.
+- Added `<pre>` fallback parsing in `extractStoreNoteEnvelope()` so viewing the `ZotMeasure Data` child note in Zotero's editor no longer triggers false JSON corruption errors.
+
+## v1.9.9 - 2026-12-30
+
+- Removed inaccurate `rectPdf` proportional projection for `data` ("Independent Axes") links so synced calibration only propagates where geometrically exact (`stacked` and `offset`).
+- Refined `Link Axis` dialog labels (`Calibration Sharing` and `Unit Conversion`), added concise example tooltips on options and selects, restricted `Inverse (c / x)` to `Independent Axes`, applied transforms immediately on initial `Aligned Panels` and `1-Pt Anchor` creation, and stopped `1-Pt Anchor` from auto-switching to `point`.
+- Fixed `Tab` / `Shift+Tab` leakage from calibration, rename, `Pts`, and color dialogs by trapping `Tab` across `keydown`/`keypress`/`keyup` with visible-only focus cycling, post-`Tab` focus reclaim, and clean viewer focus restoration on close.
+- Added `.zm-stats-card` to light/dark `--zm-*` theme blocks, widened and shaded rows, split `Linear Fit` (`y = mx + b`) and `R^2` onto separate rows, added `Median (X, Y)`, and added tooltips to `ISI` and `FWHM`.
+- Made direct Zotero annotation deletions recoverable via `Ctrl+Z` (`Delete Annotation` history entry with `deletedKeys` metadata, empty-state reset to `area`, clear recovery toast on delete and undo).
+- Guarded dead-object accesses during split-view (`detachSecondaryPane`/`syncSecondaryPane`) and session (`pdfApp.eventBus`) teardown, and added `onMainWindowLoad`/`onMainWindowUnload` bootstrap hooks for duplicate PDF windows.
+- Added 500 ms long-press `Save All` on both the `Save` button and `4` key with a left-to-right progress fill, disabled `"Saving..."` button state while writing, and a mid-save payload guard so concurrent edits stay dirty.
+- Added per-parent async write lock (`withStoreNoteLock`), skipped `note.deleted` during store-note lookup, and added `&#x27;`/`&apos;` unescaping to fix store-note corruption during rapid Delete -> Undo -> Save sequences.
+
+## v1.9.8 - 2026-12-29
+
+- Removed the blue `is-next-step` highlight on `Measure` after calibration (and stopped auto-switching to a Measure tool after completing any calibration).
+- Defaulted `Linked Guides` to OFF for new sessions (matching `View` menu active state and `View *` indicator).
+- Fixed `Guides` (`G`) activation reliability when idle or before moving the mouse by tracking `hoverPt` / `hoverPageIndex` in non-blocking mode and resolving the last cursor position inside `toggleAxisGuides()`.
+- Updated `Link Axis` dialog transform inputs (`paramA` / `paramB`) to start empty with dynamic ghost text reflecting the chosen transform (`Identity`, `Linear`, or `Reciprocal`), hiding unused fields.
+
+## v1.9.7 - 2026-12-29
+
+- Added drawable AUC Baseline polyline (`Calibrate [2]` -> `Baseline`, hotkey `N`, 2+ points finished with `Enter` or double-click, draggable with `Select`, clearable via `Edit...`, persisted in store note and SVG/canvas exports).
+- Enabled open-polyline and series AUC only when a plot baseline is present, projecting curves onto tilted or curved piecewise-linear baselines over their overlapping span (Option A) with calibration-aware handling for linear XY, dual-Y, log10/ln/homography (16-step subdivision), scale bar, and polar plots (omitted on ternary/uncalibrated), plus monotonic right-to-left curve reversal.
+
+## v1.9.6 - 2026-12-29
+
+- Added planar face decomposition with non-zero winding filtering (`decomposeSelfIntersectingPolygon`, `computeSignedShoelaceArea`, `computeWindingNumber`, `findPolygonInteriorPoint`) in `modules/math.js` so self-intersecting closed polylines (bowties, figure-8s, multi-lobe crossing loops, and pentagrams) report exact unsigned total area across PDF, scale-bar, linear, log, and homography calibrations.
+- Kept the 2-item `Import [5]` vertical menu (From Zotero / From JSON File...) with fresh annotation keys, single-store-note merging, and mutually exclusive Calibrate/Measure modes from v1.9.5.
+
+## v1.9.5 - 2026-12-29
+
+- Turned `Import [5]` into a 2-item vertical menu with `From Zotero` (`Z`) and `From JSON File...` (`J`).
+- Added `importPlotsFromJSONFile()` and `parseImportedJSONPlots()` supporting `zot-measure-export` (1-based `page`), `zot-measure-export-fixture` (0-based `pageIndex`), `zot-measure-store` envelopes, single `zot-measure-plot` objects, and bare plot arrays.
+- Automatically creates fresh Zotero PDF area annotations (with `savedAreaKey: null` and colliding `axisLinks` group ID remapping) and merges imported plots into the single `zot-measure-store` child note with an updated `fnv1a64` checksum without duplicating notes or overwriting existing entries.
+
+## v1.9.4 - 2026-12-29
+
+- Sorted the plot dropdown and `[` / `]` plot cycling spatially via `getSortedPlots()`: ascending page, top-to-bottom Y (24 pt row tolerance), and right-to-left X when cycling forward (`]`) / left-to-right when cycling backward (`[`).
+- Redesigned calibration dialogs to be compact (`min-width: 175px`, `max-width: 225px`) with ghost-text `placeholder` labels (plus `title`/`aria-label`), and anchored them beside their associated plot in both normal and split views.
+- Kept the drawn calibration line/circle/polygon locked and visible on the plot while its calibration dialog is open, clearing it cleanly on Apply, Cancel, Escape, or secondary pane detach.
+
+## v1.9.3 - 2026-12-29
+
+- Fixed `[` / `]` plot-cycling hotkeys with `ev.code` fallback and broadened top-window non-editable focus guarding so cycling works reliably across reader chrome and panes.
+- Fixed clicking on a plot to activate it in the plot dropdown by defaulting `toggleRulerMode()` to no active tool when plots already exist and adding a bounding-rect page lookup fallback for clicks over Zotero annotation layers.
+- Cleaned up dead HUD position persistence helpers (`parseSavedHudPos` and unused `hudLeft`/`hudTop` clears), unused `anyToolActive` variable, redundant `centerOnPlot` timers in `scrollToPlot`, and extracted `activatePlotAnnotation`, `findPageElAtClientPoint`, and a shared `getOrCreateDocState` factory.
+
+## v1.9.2 - 2026-12-29
+
+- Made `Select` the default active tool when opening the Measure workflow (and when switching away from Plot Area to a calibrated plot), and reordered the Measure menu to `Select`, `Point`, `Line`, `Polyline`, `Angle`, `Circle`.
+- Updated Row 1 workflow buttons (`Plot Area`, `Calibrate`, `Measure`, `Save`, `Import`, `Export`) to use monospace hotkey badges matching the vertical menus.
+- Replaced double-click rename on the plot dropdown with right-click rename (blocking Zotero's context menu), restored visible text selection highlighting (`::selection` / `::-moz-selection`) in rename and calibration popovers, and trapped `Tab` / `Shift+Tab` inside dialogs in capture phase.
+- Contained `Escape` and single-key hotkeys (including `H`) with top-window capture listeners and `Escape` `keyup` suppression so they never leak to Zotero's Hand tool or deselect the annotation; rendered selected plot outlines as save-status-colored dashed borders.
+- Fixed single-press `Esc` tool deselection, continuous cursor tool badge tracking/cleanup, crosshair restoration when switching from Calibrate to Plot Area, reassigned hotkey `A` from Plot Area to Angle, ensured display mode button label updates on cycle, and fixed live single-page multi-window sync repaints.
+
+## v1.9.1 - 2026-12-29
+
+- Added live multi-window plot sync for duplicate PDFs opened in separate Zotero windows via shared per-attachment document state (`docStates` keyed by `itemID`), while keeping `activePlotId`, tool state, and floating HUD independent per window.
+- Fixed `Alt+Shift+M` shortcut reliability across PDF viewer iframes, standalone reader windows, and focused HUD/toolbar buttons.
+- Made the floating HUD toolbar always open centered and scale horizontally only (uniform button/select widths, gaps, and padding) when the Zotero window is narrower than its natural width.
+- Fixed plot dropdown switching to activate the corresponding Zotero annotation (including sidebar selection) and navigate the active pane (including split view), and routed contextual Calibrate, Measure, and Export vertical menus to the active pane showing the selected plot.
+
+## v1.9.0 - 2026-12-29
+
+- Added Split-View support (Option A): keeps a single shared HUD and plot list while automatically discovering `_internalReader._secondaryView`, injecting overlay styles, attaching pointer/keyboard/annotation guards, and rendering live synchronized overlays and measurements on both panes simultaneously.
+- Added pane-aware helpers (`getAllPanes`, `syncSecondaryPane`, `detachSecondaryPane`, `attachPaneObservers`, `syncPaneOverlays`, `renderPanePageOverlay`) and clean teardown on split-view close or session shutdown.
+
 ## v1.8.0 - 2026-12-29
 
 - Fixed duplicate `hudCollapsed` property in `bootstrap.js` so saved collapsed/expanded state (defaulting to collapsed) is honored on new PDF sessions.
@@ -9,6 +90,7 @@ All notable changes to ZotMeasure are documented in this file.
 - Added full text selection and standard editing shortcut support (`Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+Z`, `Ctrl+Y`, drag/double-click selection) inside all popover inputs and textareas via `isolateTextPopoverEvents()`, CSS `user-select: text`, and viewer/selection guard exemptions.
 - Converted `completeHomographyCalibration()`, `completePolarCalibration()`, `completeTernaryCalibration()`, and `createNewPointSeries()` from blocking `promptText` dialogs to non-blocking `openCalibrationPopover` dialogs, and removed dead `promptText()`, `renameActivePlot()`, and `renameActiveSeries()` helpers.
 - Extracted shared `pdfToPageViewportPoint()` projection helper (`modules/overlay.js`) and `buildPlotTableRowCells()` export helper (`modules/storage-export.js`), and made `Sync Sample` undo atomic (single `Ctrl+Z` reverts all linked points dropped together).
+- Hardened PNG export `IOUtils` lookup, batched multi-key deletes in `handleItemNotifierEvent()`, removed unused `getPromptService()`, added direct pixel sampling fallback above 2048 px in `sampleContrastAlongLine()`, retried delayed sidebar annotation selection once at 120 ms, and targeted `ev.view.top` in `Alt+Shift+M` for multi-window Zotero setups.
 
 ## v1.7.0 - 2026-12-29
 
