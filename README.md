@@ -25,7 +25,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 
 ## Status & Feedback
 
-ZotMeasure is under active development and provided **"as is"** without warranty. Verify critical measurements against your source figures before relying on them.
+ZotMeasure is provided **"as is"** without warranty. Verify critical measurements against your source figures before relying on them.
 
 Report bugs or suggestions on [GitHub Issues](../../issues) with your Zotero version and steps to reproduce.
 
