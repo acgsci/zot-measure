@@ -17,7 +17,7 @@ A Zotero (10–11) plugin for calibrating figures and measuring plots, curves, a
 
 ## Installation
 
-1. Download `zot-measure-v1.9.11.xpi` from the [Releases](../../releases) page.
+1. Download `zot-measure-v1.9.11.xpi` from the [Releases](../../releases) page *(Firefox users: right-click the link and choose **Save Link As…** — left-clicking makes Firefox try to install the `.xpi` as a Firefox add-on and show a false "corrupt" error)*.
 2. In Zotero, open **Tools > Plugins** (or **Add-ons**).
 3. Click the gear icon > **Install Plugin From File…** and select `zot-measure-v1.9.11.xpi`.
 
