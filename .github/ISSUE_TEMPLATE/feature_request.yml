@@ -1,0 +1,25 @@
+name: Feature Request
+description: Suggest an improvement or new feature for ZotMeasure
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Workflow / Problem
+      description: What measurement, calibration, or export workflow are you trying to accomplish?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you'd like this to work inside ZotMeasure.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context (optional)
+      description: Examples of figures, formats, or screenshots that help illustrate the request.

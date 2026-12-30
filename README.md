@@ -1,5 +1,9 @@
 # ZotMeasure
 
+[![Latest Release](https://img.shields.io/github/v/release/acgsci/zot-measure?label=Release&color=2ea8e5)](https://github.com/acgsci/zot-measure/releases/latest)
+[![Zotero 10–11](https://img.shields.io/badge/Zotero-10%E2%80%9311-cc2936)](#installation)
+[![License: AGPLv3](https://img.shields.io/badge/License-AGPLv3-blue)](LICENSE)
+
 A Zotero (10–11) plugin for calibrating figures and measuring plots, curves, and distances directly inside Zotero's PDF reader.
 
 <picture>
@@ -7,6 +11,8 @@ A Zotero (10–11) plugin for calibrating figures and measuring plots, curves, a
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zotmeasure-toolbar.svg">
   <img alt="ZotMeasure 2-row HUD toolbar" src="docs/screenshots/zotmeasure-toolbar.svg">
 </picture>
+
+[Why ZotMeasure](#why-zotmeasure) · [Installation](#installation) · [Quick Start](#quick-start) · [Data Storage](#data-storage) · [Features & Shortcuts](#detailed-features--shortcuts)
 
 ## Why ZotMeasure
 
@@ -17,9 +23,9 @@ A Zotero (10–11) plugin for calibrating figures and measuring plots, curves, a
 
 ## Installation
 
-1. Download `zot-measure-v1.9.11.xpi` from the [Releases](../../releases) page *(Firefox users: right-click the link and choose **Save Link As…** — left-clicking makes Firefox try to install the `.xpi` as a Firefox add-on and show a false "corrupt" error)*.
+1. Download the latest `zot-measure-v*.xpi` from the [Latest Release](https://github.com/acgsci/zot-measure/releases/latest) page *(Firefox users: right-click the link and choose **Save Link As…** — left-clicking makes Firefox try to install the `.xpi` as a Firefox add-on and show a false "corrupt" error)*.
 2. In Zotero, open **Tools > Plugins** (or **Add-ons**).
-3. Click the gear icon > **Install Plugin From File…** and select `zot-measure-v1.9.11.xpi`.
+3. Click the gear icon > **Install Plugin From File…** and select the downloaded `.xpi` file.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 

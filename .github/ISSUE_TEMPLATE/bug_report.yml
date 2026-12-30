@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in ZotMeasure
+labels: ["bug"]
+body:
+  - type: input
+    id: zotero_version
+    attributes:
+      label: Zotero Version
+      placeholder: "e.g., 10.0.1"
+    validations:
+      required: true
+
+  - type: input
+    id: plugin_version
+    attributes:
+      label: ZotMeasure Version
+      placeholder: "e.g., 1.9.11"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open a PDF and press Alt+Shift+M
+        2. Draw a Plot Area and calibrate...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error Console / Debug Output (optional)
+      description: Paste any relevant lines from Tools > Developer > Error Console.
+      render: text
