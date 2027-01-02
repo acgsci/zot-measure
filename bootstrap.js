@@ -1,7 +1,7 @@
 /* global Zotero, Cu, Components, ChromeUtils, Services */
 
 var PLUGIN_ID = "zot-measure@acgsci.github.io";
-var PLUGIN_VERSION = "1.9.11";
+var PLUGIN_VERSION = "1.9.12";
 var BUTTON_GROUP_ID = "zotero-zot-measure-group";
 var BUTTON_ID = "zotero-zot-measure-btn";
 var MENU_BTN_ID = "zotero-zot-measure-menu-btn";

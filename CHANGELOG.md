@@ -2,6 +2,10 @@
 
 All notable changes to ZotMeasure are documented in this file.
 
+## v1.9.12 - 2027-01-01
+
+- Version bump from v1.9.11 with no functional changes to trigger a Zenodo release snapshot.
+
 ## v1.9.11 - 2026-12-30
 
 - Fixed first-save area annotation snapshots missing drawn measurements/marks by scheduling a 650 ms settle re-write of the baked cache PNG on newly created annotations (after Zotero writes its initial crop).
