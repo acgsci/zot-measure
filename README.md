@@ -3,6 +3,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/acgsci/zot-measure?label=Release&color=2ea8e5)](https://github.com/acgsci/zot-measure/releases/latest)
 [![Zotero 10–11](https://img.shields.io/badge/Zotero-10%E2%80%9311-cc2936)](#installation)
 [![License: AGPLv3](https://img.shields.io/badge/License-AGPLv3-blue)](LICENSE)
+[![DOI](https://zenodo.org/badge/github/1514637148.svg)](https://doi.org/10.5281/zenodo.25889249)
 
 A Zotero (10–11) plugin for calibrating figures and measuring plots, curves, and distances directly inside Zotero's PDF reader.
 
